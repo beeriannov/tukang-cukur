@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, ContactShadows, RoundedBox } from '@react-three/drei';
+import { OrbitControls, ContactShadows, RoundedBox, MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import type { ComponentRef } from 'react';
 import type { Group, InstancedMesh, Mesh } from 'three';
@@ -25,6 +25,7 @@ interface BarbershopSceneProps {
   quality?: GraphicsQuality;
   cameraView?: 'mirror' | 'side';
   weather?: WeatherType;
+  burstFeedback?: string;
 }
 
 // ============================================================
@@ -808,12 +809,14 @@ const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 0.8, -0.4);
 
 function CameraRig({
   isCutting,
+  isWashStation,
   chairCount,
   cameraView,
   controlsRef,
   userDraggingRef,
 }: {
   isCutting: boolean;
+  isWashStation: boolean;
   chairCount: number;
   cameraView: 'mirror' | 'side';
   controlsRef: React.RefObject<ComponentRef<typeof OrbitControls> | null>;
@@ -841,14 +844,20 @@ function CameraRig({
     const controls = controlsRef.current;
 
     if (isCutting) {
-      const focusX = chairCount === 2 ? -1.45 : 0;
-      if (cameraView === 'mirror') {
-        // Safely inside back wall (z = -3.875) while keeping customer & barber clearly framed
-        desiredPos.current.set(focusX + 0.72, 2.18, -3.18);
+      if (isWashStation) {
+        // Dedicated camera angle for Hair Wash Station on the right side
+        desiredPos.current.set(1.55, 2.35, -0.35);
+        desiredTarget.current.set(3.45, 1.18, -1.95);
       } else {
-        desiredPos.current.set(focusX + 2.25, 2.38, -0.55);
+        const focusX = chairCount === 2 ? -1.45 : 0;
+        if (cameraView === 'mirror') {
+          // Safely inside back wall (z = -3.875) while keeping customer & barber clearly framed
+          desiredPos.current.set(focusX + 0.72, 2.18, -3.18);
+        } else {
+          desiredPos.current.set(focusX + 2.25, 2.38, -0.55);
+        }
+        desiredTarget.current.set(focusX, 1.38, -2.0);
       }
-      desiredTarget.current.set(focusX, 1.38, -2.0);
 
       camera.position.lerp(desiredPos.current, alpha);
       if (controls) {
@@ -1029,6 +1038,105 @@ function PottedPlant({ position }: { position: [number, number, number] }) {
 }
 
 
+
+function WashStation({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      {/* Floor Mat */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+        <planeGeometry args={[1.65, 2.1]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.95} />
+      </mesh>
+      {/* Wash Chair Base */}
+      <RoundedBox args={[0.78, 0.2, 0.92]} radius={0.07} position={[0, 0.44, 0.22]} castShadow>
+        <meshStandardMaterial color="#1e293b" roughness={0.38} />
+      </RoundedBox>
+      <RoundedBox args={[0.74, 0.68, 0.2]} radius={0.07} position={[0, 0.78, -0.22]} rotation={[-0.38, 0, 0]} castShadow>
+        <meshStandardMaterial color="#334155" roughness={0.38} />
+      </RoundedBox>
+      <RoundedBox args={[0.62, 0.14, 0.42]} radius={0.05} position={[0, 0.34, 0.62]} castShadow>
+        <meshStandardMaterial color="#1e293b" roughness={0.4} />
+      </RoundedBox>
+      {/* Armrests */}
+      <RoundedBox args={[0.09, 0.08, 0.64]} radius={0.03} position={[-0.42, 0.66, 0.14]} castShadow>
+        <meshStandardMaterial color="#0f172a" metalness={0.5} roughness={0.3} />
+      </RoundedBox>
+      <RoundedBox args={[0.09, 0.08, 0.64]} radius={0.03} position={[0.42, 0.66, 0.14]} castShadow>
+        <meshStandardMaterial color="#0f172a" metalness={0.5} roughness={0.3} />
+      </RoundedBox>
+      {/* Ceramic Pedestal & Basin */}
+      <mesh position={[0, 0.48, -0.68]} castShadow>
+        <cylinderGeometry args={[0.24, 0.28, 0.96, 16]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.18} />
+      </mesh>
+      <mesh position={[0, 0.98, -0.58]} castShadow>
+        <cylinderGeometry args={[0.38, 0.28, 0.26, 20]} />
+        <meshStandardMaterial color="#f1f5f9" roughness={0.15} />
+      </mesh>
+      <mesh position={[0, 1.07, -0.58]}>
+        <cylinderGeometry args={[0.3, 0.26, 0.08, 18]} />
+        <meshStandardMaterial color="#0ea5e9" roughness={0.12} transparent opacity={0.45} />
+      </mesh>
+      {/* Chrome Gooseneck Faucet / Sprayer */}
+      <mesh position={[0.16, 1.24, -0.78]}>
+        <cylinderGeometry args={[0.025, 0.025, 0.34, 10]} />
+        <meshStandardMaterial color="#cbd5e1" metalness={0.95} roughness={0.12} />
+      </mesh>
+      <mesh position={[0.08, 1.38, -0.66]} rotation={[0.9, 0, 0]}>
+        <cylinderGeometry args={[0.022, 0.022, 0.26, 10]} />
+        <meshStandardMaterial color="#cbd5e1" metalness={0.95} roughness={0.12} />
+      </mesh>
+      {/* Shampoo & Conditioner Bottles */}
+      <mesh position={[-0.26, 1.15, -0.74]}>
+        <cylinderGeometry args={[0.042, 0.042, 0.2, 10]} />
+        <meshStandardMaterial color="#0284c7" roughness={0.25} />
+      </mesh>
+      <mesh position={[-0.14, 1.13, -0.78]}>
+        <cylinderGeometry args={[0.038, 0.038, 0.16, 10]} />
+        <meshStandardMaterial color="#10b981" roughness={0.25} />
+      </mesh>
+      {/* Folded Towel Stack */}
+      <RoundedBox args={[0.26, 0.07, 0.2]} radius={0.02} position={[0.38, 0.56, -0.68]}>
+        <meshStandardMaterial color="#f8fafc" roughness={0.9} />
+      </RoundedBox>
+    </group>
+  );
+}
+
+function GroomingRack({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position} rotation={[0, Math.PI / 2, 0]}>
+      {/* Backing Panel */}
+      <RoundedBox args={[2.1, 1.55, 0.08]} radius={0.02} position={[0, 1.65, 0]} castShadow>
+        <meshStandardMaterial color="#3b2616" roughness={0.55} />
+      </RoundedBox>
+      {/* 3 Shelves + Pomade/Tonic Products */}
+      {[1.18, 1.64, 2.1].map((sy, rIdx) => (
+        <group key={rIdx} position={[0, sy, 0.16]}>
+          <RoundedBox args={[1.98, 0.05, 0.28]} radius={0.01} castShadow>
+            <meshStandardMaterial color="#78350f" roughness={0.45} />
+          </RoundedBox>
+          {[-0.72, -0.36, 0, 0.36, 0.72].map((px, cIdx) => {
+            const colors = ['#f59e0b', '#0ea5e9', '#10b981', '#e11d48', '#f8fafc'];
+            const col = colors[(rIdx + cIdx) % colors.length];
+            return rIdx === 1 ? (
+              <mesh key={cIdx} position={[px, 0.12, 0]}>
+                <cylinderGeometry args={[0.048, 0.048, 0.2, 10]} />
+                <meshStandardMaterial color={col} roughness={0.28} metalness={0.2} />
+              </mesh>
+            ) : (
+              <mesh key={cIdx} position={[px, 0.08, 0]}>
+                <cylinderGeometry args={[0.068, 0.068, 0.11, 12]} />
+                <meshStandardMaterial color={col} roughness={0.32} metalness={0.35} />
+              </mesh>
+            );
+          })}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function RainEffect({ active }: { active: boolean }) {
   const ref = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
@@ -1087,6 +1195,7 @@ export default function BarbershopScene({
   quality = 'high',
   cameraView = 'mirror',
   weather = 'sunny',
+  burstFeedback = '',
 }: BarbershopSceneProps) {
   const woodTex = useWoodTexture();
   const wallTex = useWallSlatTexture();
@@ -1118,6 +1227,8 @@ export default function BarbershopScene({
   );
 
   const svcSlug = activeCustomer?.serviceSlug ?? 'basic-haircut';
+  const isWashStation = !!activeCustomer && svcSlug === 'hair-wash';
+  const washPos: [number, number, number] = [3.45, 0, -1.85];
   const particleMode: 'hair' | 'wash' | 'color' | 'style' =
     svcSlug === 'hair-wash'
       ? 'wash'
@@ -1197,10 +1308,26 @@ export default function BarbershopScene({
                   emissiveIntensity={hasLedMirror ? 0.9 : 0}
                 />
               </mesh>
-              <mesh position={[0, 0, 0.04]}>
-                <boxGeometry args={[1.82, 1.44, 0.04]} />
-                <meshStandardMaterial color="#cbd5e1" metalness={0.96} roughness={0.04} />
-              </mesh>
+              {quality === 'high' || quality === 'ultra' ? (
+                <mesh position={[0, 0, 0.052]}>
+                  <planeGeometry args={[1.82, 1.44]} />
+                  <MeshReflectorMaterial
+                    blur={[0, 0]}
+                    resolution={quality === 'ultra' ? 512 : 256}
+                    mixBlur={0}
+                    mixStrength={1.25}
+                    roughness={0.04}
+                    metalness={0.88}
+                    color="#d1d5db"
+                    mirror={0.92}
+                  />
+                </mesh>
+              ) : (
+                <mesh position={[0, 0, 0.04]}>
+                  <boxGeometry args={[1.82, 1.44, 0.04]} />
+                  <meshStandardMaterial color="#cbd5e1" metalness={0.96} roughness={0.04} />
+                </mesh>
+              )}
               <RoundedBox args={[1.95, 0.1, 0.36]} radius={0.02} position={[0, -0.92, 0.18]} castShadow>
                 <meshStandardMaterial color="#451a03" roughness={0.48} />
               </RoundedBox>
@@ -1243,11 +1370,13 @@ export default function BarbershopScene({
         {/* Player Barber (stands BEHIND customer facing the mirror!) */}
         <RealisticAvatar
           position={
-            isCutting
+            isCutting && isWashStation
+              ? [washPos[0] + 0.1, 0, washPos[2] - 1.02]
+              : isCutting
               ? [activeChairX + 0.25, 0, -1.28]
               : [chairCount === 2 ? -2.35 : 0.96, 0, -1.9]
           }
-          rotationY={Math.PI}
+          rotationY={isCutting && isWashStation ? 0 : Math.PI}
           shirtColor="#f59e0b"
           hairStyle="quiff"
           hairTex={hairTex}
@@ -1293,8 +1422,8 @@ export default function BarbershopScene({
         {/* Active Customer Seated FACING THE MIRROR */}
         {activeCustomer && (
           <RealisticAvatar
-            position={[activeChairX, 0.18, -2.04]}
-            rotationY={Math.PI}
+            position={isWashStation ? [washPos[0], 0.12, washPos[2] + 0.18] : [activeChairX, 0.18, -2.04]}
+            rotationY={isWashStation ? 0 : Math.PI}
             shirtColor={activeCustomer.shirtColor}
             hairTex={hairTex}
             serviceSlug={svcSlug}
@@ -1314,7 +1443,7 @@ export default function BarbershopScene({
 
         {/* Service-Aware Particles (Hair / Water / Color / Spray) */}
         <ServiceParticles
-          position={[activeChairX, 0, -2.04]}
+          position={isWashStation ? [washPos[0], 0, washPos[2] + 0.18] : [activeChairX, 0, -2.04]}
           active={isCutting}
           burstKey={cutBurstKey}
           pileCount={hairPileCount}
@@ -1362,10 +1491,13 @@ export default function BarbershopScene({
 
         <RainEffect active={weather === 'rain'} />
         <BarberPole position={[4.25, 0, -3.35]} />
+        <WashStation position={washPos} />
+        <GroomingRack position={[-4.84, 0, -0.35]} />
         <PottedPlant position={[-4.2, 0, -3.15]} />
 
         <CameraRig
           isCutting={isCutting}
+          isWashStation={isWashStation}
           chairCount={chairCount}
           cameraView={cameraView}
           controlsRef={controlsRef}
@@ -1394,7 +1526,12 @@ export default function BarbershopScene({
 
       {isCutting && (
         <div className="pointer-events-none absolute top-3 left-3 px-3 py-1 rounded-full bg-amber-500/95 text-slate-950 text-xs font-black tracking-wide shadow">
-          {cameraView === 'mirror' ? 'POV CERMIN' : 'POV SAMPING'} · {activeCustomer?.serviceName.toUpperCase()}
+          {isWashStation ? 'STASIUN KERAMAS' : cameraView === 'mirror' ? 'POV CERMIN' : 'POV SAMPING'} · {activeCustomer?.serviceName.toUpperCase()}
+        </div>
+      )}
+      {isCutting && burstFeedback && (
+        <div className="pointer-events-none absolute top-3 right-3 px-3 py-1 rounded-full bg-slate-950/85 border border-emerald-400/60 text-emerald-300 text-xs font-black tracking-wide shadow animate-bounce">
+          {burstFeedback}
         </div>
       )}
     </div>

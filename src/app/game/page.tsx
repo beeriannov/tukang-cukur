@@ -138,6 +138,7 @@ export default function GamePage() {
   const [hairPileCount, setHairPileCount] = useState(0);
   const [quality, setQuality] = useState<GraphicsQuality>('high');
   const [cameraView, setCameraView] = useState<'mirror' | 'side'>('mirror');
+  const [burstFeedback, setBurstFeedback] = useState('');
 
   useEffect(() => {
     setMounted(true);
@@ -196,6 +197,7 @@ export default function GamePage() {
   const handleCallNext = () => {
     setCutStageProgress([0, 0, 0]);
     setLastReaction('neutral');
+    setBurstFeedback('');
     callNextCustomer();
   };
 
@@ -211,6 +213,7 @@ export default function GamePage() {
       return next;
     });
     setLastReaction(score >= 70 ? 'happy' : 'wince');
+    setBurstFeedback(score >= 90 ? `SEMPURNA! (${score})` : score >= 70 ? `BAGUS! (${score})` : `KURANG RAPI (${score})`);
   };
 
   const handleSweep = () => {
@@ -247,6 +250,7 @@ export default function GamePage() {
     setCutToolIndex(0);
     setCutStageProgress([0, 0, 0]);
     setLastReaction('neutral');
+    setBurstFeedback('');
     setLastFeedback(
       `Selesai! ${activeCustomer.name} beri skor ${score}/100 (+Rp${totalPaid.toLocaleString('id-ID')}, +${xpEarned} XP)`
     );
@@ -402,6 +406,7 @@ export default function GamePage() {
               hairPileCount={hairPileCount}
               quality={quality}
               cameraView={cameraView}
+              burstFeedback={burstFeedback}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-slate-900 border border-slate-800 p-3">
@@ -932,6 +937,7 @@ export default function GamePage() {
             setCutToolIndex(0);
             setCutStageProgress([0, 0, 0]);
             setLastReaction('neutral');
+    setBurstFeedback('');
             closeMinigame();
           }}
         />
