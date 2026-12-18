@@ -20,6 +20,25 @@ interface StepDef {
   action: string;
 }
 
+let sharedAudioCtx: AudioContext | null = null;
+function getAudioContext(): AudioContext | null {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
 function getServiceSteps(slug: string): StepDef[] {
   if (slug === 'hair-wash') {
     return [
@@ -57,14 +76,11 @@ function getServiceSteps(slug: string): StepDef[] {
 }
 
 function playActionSound(slug: string, round: number, isPerfect: boolean) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
   try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
     if (slug === 'hair-wash' || slug === 'hair-styling') {
-      const bufferSize = ctx.sampleRate * 0.18;
+      const bufferSize = Math.floor(ctx.sampleRate * 0.18);
       const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
@@ -106,47 +122,58 @@ export default function HaircutMinigame({
   onCancel,
 }: Props) {
   const [cursor, setCursor] = useState(0);
-  const [direction, setDirection] = useState(1);
   const [round, setRound] = useState(1);
   const [scores, setScores] = useState<number[]>([]);
   const [hitLabel, setHitLabel] = useState('');
-  const rafRef = useRef<number>();
+  const [isFinishing, setIsFinishing] = useState(false);
+
+  const cursorRef = useRef(0);
+  const directionRef = useRef(1);
+  const speedRef = useRef(1.8);
+  const rafRef = useRef<number | null>(null);
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const steps = getServiceSteps(customer.serviceSlug);
   const baseZoneWidth = Math.max(12, 26 - customer.difficulty * 3) + (hasProClipper ? 8 : 0);
   const targetStart = 50 - baseZoneWidth / 2;
   const targetEnd = 50 + baseZoneWidth / 2;
-  const speed = 1.45 + customer.difficulty * 0.35 + (round - 1) * 0.25;
+  speedRef.current = 1.45 + customer.difficulty * 0.35 + (round - 1) * 0.25;
 
   useEffect(() => {
     onToolChange?.(round - 1);
   }, [round, onToolChange]);
 
   useEffect(() => {
+    if (isFinishing) return;
     const animate = () => {
-      setCursor((prev) => {
-        const next = prev + direction * speed;
-        if (next >= 100) {
-          setDirection(-1);
-          return 100;
-        }
-        if (next <= 0) {
-          setDirection(1);
-          return 0;
-        }
-        return next;
-      });
+      let next = cursorRef.current + directionRef.current * speedRef.current;
+      if (next >= 100) {
+        next = 100;
+        directionRef.current = -1;
+      } else if (next <= 0) {
+        next = 0;
+        directionRef.current = 1;
+      }
+      cursorRef.current = next;
+      setCursor(next);
       rafRef.current = requestAnimationFrame(animate);
     };
     rafRef.current = requestAnimationFrame(animate);
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [direction, speed]);
+  }, [isFinishing]);
+
+  useEffect(() => {
+    return () => {
+      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+    };
+  }, []);
 
   const handleAction = () => {
+    if (isFinishing) return;
     const center = 50;
-    const distance = Math.abs(cursor - center);
+    const distance = Math.abs(cursorRef.current - center);
     const halfZone = baseZoneWidth / 2;
     const roundScore =
       distance <= halfZone * 0.4
@@ -164,8 +191,9 @@ export default function HaircutMinigame({
     setScores(updated);
 
     if (round >= 3) {
+      setIsFinishing(true);
       const finalAvg = Math.round(updated.reduce((a, b) => a + b, 0) / updated.length);
-      setTimeout(() => onComplete(finalAvg), 360);
+      finishTimerRef.current = setTimeout(() => onComplete(finalAvg), 360);
     } else {
       setRound((r) => r + 1);
     }
@@ -229,13 +257,15 @@ export default function HaircutMinigame({
         <div className="flex items-center gap-2.5">
           <button
             onClick={handleAction}
-            className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-sm tracking-wide transition"
+            disabled={isFinishing}
+            className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 active:scale-95 text-slate-950 font-black text-sm tracking-wide transition"
           >
-            {tool.action} ({tool.name.toUpperCase()})
+            {isFinishing ? 'MENYELESAIKAN...' : `${tool.action} (${tool.name.toUpperCase()})`}
           </button>
           <button
             onClick={onCancel}
-            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+            disabled={isFinishing}
+            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 text-xs font-semibold"
           >
             Batal
           </button>

@@ -40,13 +40,20 @@ const BarbershopScene = dynamic(() => import('@/components/game/BarbershopScene'
 
 type ActiveTab = 'studio' | 'missions' | 'upgrades' | 'employees' | 'branches' | 'finance' | 'career';
 
+let sweepAudioCtx: AudioContext | null = null;
 function playSweepSound() {
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sweepAudioCtx || sweepAudioCtx.state === 'closed') {
+      sweepAudioCtx = new AudioCtx();
+    }
+    if (sweepAudioCtx.state === 'suspended') {
+      sweepAudioCtx.resume().catch(() => {});
+    }
+    const ctx = sweepAudioCtx;
     const bufferSize = ctx.sampleRate * 0.25;
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -197,6 +204,9 @@ export default function GamePage() {
       repAdded,
       newLevel
     );
+    setCutToolIndex(0);
+    setCutStageProgress([0, 0, 0]);
+    setLastReaction('neutral');
     setLastFeedback(
       `Selesai! ${activeCustomer.name} beri skor ${score}/100 (+Rp${totalPaid.toLocaleString('id-ID')}, +${xpEarned} XP)`
     );
@@ -681,7 +691,12 @@ export default function GamePage() {
           onToolChange={setCutToolIndex}
           onCutBurst={handleCutBurst}
           onComplete={handleMinigameComplete}
-          onCancel={closeMinigame}
+          onCancel={() => {
+            setCutToolIndex(0);
+            setCutStageProgress([0, 0, 0]);
+            setLastReaction('neutral');
+            closeMinigame();
+          }}
         />
       )}
     </main>

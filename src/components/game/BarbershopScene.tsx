@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, ContactShadows, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
+import type { ComponentRef } from 'react';
 import type { Group, InstancedMesh, Mesh } from 'three';
 import { CustomerNPC, HiredEmployee, TimeOfDay } from '@/types/game';
 
@@ -801,29 +802,86 @@ function RealisticAvatar({
 // ============================================================
 // 5. CAMERA RIG (Mirror POV looks straight at customer's face & barber!)
 // ============================================================
+const DEFAULT_CAM_POS = new THREE.Vector3(7.6, 6.8, 8.0);
+const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 0.8, -0.4);
+
 function CameraRig({
   isCutting,
   chairCount,
   cameraView,
+  controlsRef,
+  userDraggingRef,
 }: {
   isCutting: boolean;
   chairCount: number;
   cameraView: 'mirror' | 'side';
+  controlsRef: React.RefObject<ComponentRef<typeof OrbitControls> | null>;
+  userDraggingRef: React.MutableRefObject<boolean>;
 }) {
   const { camera } = useThree();
-  const targetPos = useRef(new THREE.Vector3());
+  const desiredPos = useRef(new THREE.Vector3());
+  const desiredTarget = useRef(new THREE.Vector3());
+  const wasCuttingRef = useRef(false);
+  const isReturningRef = useRef(false);
 
-  useFrame(() => {
+  useEffect(() => {
+    if (wasCuttingRef.current && !isCutting) {
+      // Haircut just ended -> smoothly return camera & OrbitControls target back to gameplay overview
+      isReturningRef.current = true;
+    } else if (isCutting) {
+      isReturningRef.current = false;
+    }
+    wasCuttingRef.current = isCutting;
+  }, [isCutting]);
+
+  useFrame((_, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const alpha = 1 - Math.exp(-6.5 * dt);
+    const controls = controlsRef.current;
+
     if (isCutting) {
       const focusX = chairCount === 2 ? -1.45 : 0;
       if (cameraView === 'mirror') {
-        // Sudut pandang Cermin: menghadap lurus ke wajah pelanggan + tukang cukur di belakangnya!
-        targetPos.current.set(focusX + 0.55, 2.02, -3.55);
+        // Safely inside back wall (z = -3.875) while keeping customer & barber clearly framed
+        desiredPos.current.set(focusX + 0.72, 2.18, -3.18);
       } else {
-        targetPos.current.set(focusX + 2.05, 2.28, -2.05);
+        desiredPos.current.set(focusX + 2.25, 2.38, -0.55);
       }
-      camera.position.lerp(targetPos.current, 0.08);
-      camera.lookAt(focusX, 1.48, -1.9);
+      desiredTarget.current.set(focusX, 1.38, -2.0);
+
+      camera.position.lerp(desiredPos.current, alpha);
+      if (controls) {
+        controls.target.lerp(desiredTarget.current, alpha);
+        controls.update();
+      } else {
+        camera.lookAt(desiredTarget.current);
+      }
+      return;
+    }
+
+    if (isReturningRef.current) {
+      if (userDraggingRef.current) {
+        // Player grabbed the camera manually -> stop auto-return immediately
+        isReturningRef.current = false;
+        return;
+      }
+
+      camera.position.lerp(DEFAULT_CAM_POS, alpha);
+      if (controls) {
+        controls.target.lerp(DEFAULT_CAM_TARGET, alpha);
+        controls.update();
+      }
+
+      const posDist = camera.position.distanceTo(DEFAULT_CAM_POS);
+      const tgtDist = controls ? controls.target.distanceTo(DEFAULT_CAM_TARGET) : 0;
+      if (posDist < 0.08 && tgtDist < 0.05) {
+        camera.position.copy(DEFAULT_CAM_POS);
+        if (controls) {
+          controls.target.copy(DEFAULT_CAM_TARGET);
+          controls.update();
+        }
+        isReturningRef.current = false;
+      }
     }
   });
 
@@ -991,6 +1049,18 @@ export default function BarbershopScene({
   const wallTex = useWallSlatTexture();
   const hairTex = useHairStrandTexture();
   const signTex = useSignTexture();
+
+  useEffect(() => {
+    return () => {
+      woodTex.dispose();
+      wallTex.dispose();
+      hairTex.dispose();
+      signTex.dispose();
+    };
+  }, [woodTex, wallTex, hairTex, signTex]);
+
+  const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const userDraggingRef = useRef(false);
 
   const hasLedMirror = installedUpgrades.includes('mirror-led');
   const hasSecondChair = installedUpgrades.includes('chair-classic');
@@ -1249,14 +1319,31 @@ export default function BarbershopScene({
         <BarberPole position={[4.25, 0, -3.35]} />
         <PottedPlant position={[-4.2, 0, -3.15]} />
 
-        <CameraRig isCutting={isCutting} chairCount={chairCount} cameraView={cameraView} />
+        <CameraRig
+          isCutting={isCutting}
+          chairCount={chairCount}
+          cameraView={cameraView}
+          controlsRef={controlsRef}
+          userDraggingRef={userDraggingRef}
+        />
         <ContactShadows position={[0, 0.01, 0]} opacity={0.42} scale={12} blur={2} />
         <OrbitControls
+          ref={controlsRef}
           enabled={!isCutting}
           enablePan={false}
-          maxPolarAngle={Math.PI / 2.15}
-          minDistance={5.8}
-          maxDistance={14}
+          enableDamping
+          dampingFactor={0.08}
+          target={[0, 0.8, -0.4]}
+          minPolarAngle={0.25}
+          maxPolarAngle={Math.PI / 2.18}
+          minDistance={isCutting ? 1.2 : 5.2}
+          maxDistance={13.5}
+          onStart={() => {
+            userDraggingRef.current = true;
+          }}
+          onEnd={() => {
+            userDraggingRef.current = false;
+          }}
         />
       </Canvas>
 
