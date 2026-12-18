@@ -1,14 +1,64 @@
 export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
 
+export type CustomerCategory =
+  | 'regular'
+  | 'loyal'
+  | 'premium'
+  | 'picky'
+  | 'rushed'
+  | 'vip'
+  | 'influencer';
+
 export interface CustomerNPC {
   id: string;
   name: string;
-  category: 'regular' | 'loyal' | 'premium' | 'picky' | 'rushed' | 'vip' | 'influencer';
+  category: CustomerCategory;
   serviceSlug: string;
   serviceName: string;
   price: number;
+  difficulty: number; // 1 - 5
   patience: number;
+  shirtColor: string;
   state: 'entering' | 'waiting' | 'seated' | 'serving' | 'paying' | 'leaving';
+}
+
+export interface ServiceCatalogItem {
+  slug: string;
+  name: string;
+  price: number;
+  difficulty: number;
+  requiredLevel: number;
+  xpReward: number;
+  reputationReward: number;
+}
+
+export interface UpgradeCatalogItem {
+  slug: string;
+  name: string;
+  category: 'chair' | 'mirror' | 'ac' | 'sofa' | 'tool';
+  cost: number;
+  reputationBonus: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export interface TransactionRecord {
+  id: string;
+  txType: 'income' | 'expense';
+  category: string;
+  amount: number;
+  description: string;
+  timeLabel: string;
+}
+
+export interface MissionItem {
+  id: string;
+  title: string;
+  progress: number;
+  target: number;
+  rewardCash: number;
+  rewardXp: number;
+  claimed: boolean;
 }
 
 export interface PlayerHudState {
@@ -18,6 +68,29 @@ export interface PlayerHudState {
   reputation: number;
   balance: number;
   dailyRevenue: number;
+  dailyExpense: number;
   customersServed: number;
+  goodRatingsCount: number;
+  inGameDay: number;
   timeOfDay: TimeOfDay;
 }
+
+export const CAREER_TITLES: Record<number, string> = {
+  1: 'Beginner Barber',
+  2: 'Junior Barber',
+  3: 'Skilled Barber',
+  4: 'Professional Barber',
+  5: 'Senior Barber',
+  6: 'Master Barber',
+  7: 'Barberpreneur',
+  8: 'Shop Owner',
+  9: 'Business Owner',
+  10: 'Barber Empire CEO',
+};
+
+export const TIME_LABELS: Record<TimeOfDay, string> = {
+  morning: 'Pagi',
+  afternoon: 'Siang',
+  evening: 'Sore',
+  night: 'Malam',
+};
