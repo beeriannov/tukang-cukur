@@ -151,6 +151,67 @@ function useSignTexture() {
 // ============================================================
 // 2. SERVICE-AWARE HAIR / WATER / FOAM PHYSICS SYSTEM
 // ============================================================
+
+function useAsphaltTexture() {
+  return useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#27303f';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 6500; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      const v = 28 + Math.floor(Math.random() * 38);
+      ctx.fillStyle = `rgb(${v},${v + 4},${v + 10})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(8, 2);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, []);
+}
+
+function useSidewalkTexture() {
+  return useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        const shade = 92 + ((x * 7 + y * 13) % 18);
+        ctx.fillStyle = `rgb(${shade},${shade + 6},${shade + 14})`;
+        ctx.fillRect(x * 64 + 2, y * 64 + 2, 60, 60);
+      }
+    }
+    ctx.strokeStyle = 'rgba(30,41,59,0.55)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 256; i += 64) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, 256);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(256, i);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(6, 1.2);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, []);
+}
+
 function ServiceParticles({
   position,
   active,
@@ -884,8 +945,8 @@ function RealisticAvatar({
 // ============================================================
 const INTERIOR_CAM_POS = new THREE.Vector3(7.6, 6.8, 8.0);
 const INTERIOR_CAM_TARGET = new THREE.Vector3(0, 0.8, -0.4);
-const HYBRID_CAM_POS = new THREE.Vector3(10.6, 7.8, 12.6);
-const HYBRID_CAM_TARGET = new THREE.Vector3(0.0, 0.8, 1.6);
+const HYBRID_CAM_POS = new THREE.Vector3(8.6, 6.8, 10.6);
+const HYBRID_CAM_TARGET = new THREE.Vector3(0.0, 0.8, 0.4);
 
 function CameraRig({
   isCutting,
@@ -1281,211 +1342,111 @@ function RainEffect({ active }: { active: boolean }) {
 // ============================================================
 
 // ============================================================
-// 8. HYBRID STREET DIORAMA (ATM Indonesian Corner Shop)
+// 8. CLEAN STREET & ATMOSPHERE (No floating canopy / blocky props)
 // ============================================================
-function PassingMotorbike({ isNight }: { isNight: boolean }) {
-  const bikeRef = useRef<Group>(null);
-  useFrame(({ clock }) => {
-    if (!bikeRef.current) return;
-    const t = clock.getElapsedTime();
-    const cycle = (t * 2.6) % 28;
-    bikeRef.current.position.x = 14 - cycle;
-    bikeRef.current.position.y = Math.sin(t * 14) * 0.015;
-  });
-
-  return (
-    <group ref={bikeRef} position={[8, 0, 7.2]} rotation={[0, -Math.PI / 2, 0]}>
-      {/* Body */}
-      <RoundedBox args={[0.52, 0.42, 1.35]} radius={0.08} position={[0, 0.52, 0]} castShadow>
-        <meshStandardMaterial color="#b91c1c" roughness={0.4} metalness={0.35} />
-      </RoundedBox>
-      {/* Wheels */}
-      <mesh position={[0, 0.25, 0.52]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.25, 0.25, 0.14, 14]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.9} />
-      </mesh>
-      <mesh position={[0, 0.25, -0.52]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.25, 0.25, 0.14, 14]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.9} />
-      </mesh>
-      {/* Rider silhouette */}
-      <RoundedBox args={[0.42, 0.56, 0.34]} radius={0.08} position={[0, 1.0, -0.08]} castShadow>
-        <meshStandardMaterial color="#15803d" roughness={0.75} />
-      </RoundedBox>
-      <mesh position={[0, 1.44, -0.04]} castShadow>
-        <sphereGeometry args={[0.17, 14, 12]} />
-        <meshStandardMaterial color="#064e3b" roughness={0.35} />
-      </mesh>
-      {/* Headlight glow */}
-      <mesh position={[0, 0.72, 0.7]}>
-        <sphereGeometry args={[0.075, 10, 10]} />
-        <meshBasicMaterial color={isNight ? '#fef08a' : '#fef9c3'} />
-      </mesh>
-      {isNight && (
-        <pointLight position={[0, 0.72, 1.1]} intensity={1.8} distance={5.5} color="#fef08a" />
-      )}
-    </group>
-  );
-}
-
 function StreetEnvironment({
   weather,
   timeOfDay,
+  asphaltTex,
+  sidewalkTex,
 }: {
   weather: WeatherType;
   timeOfDay: TimeOfDay;
+  asphaltTex: THREE.CanvasTexture;
+  sidewalkTex: THREE.CanvasTexture;
 }) {
   const isNight = timeOfDay === 'night' || timeOfDay === 'evening';
   const isRain = weather === 'rain';
+  const groundColor =
+    timeOfDay === 'night'
+      ? '#161e2e'
+      : timeOfDay === 'evening'
+      ? '#2d2a32'
+      : isRain
+      ? '#334155'
+      : '#3b4a5e';
 
   return (
     <group>
-      {/* Front terrace concrete sidewalk (Trotoar) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 4.55]} receiveShadow>
-        <planeGeometry args={[18, 2.2]} />
-        <meshStandardMaterial color="#475569" roughness={isRain ? 0.38 : 0.85} />
+      {/* Seamless extended ground blending into fog (eliminates black void) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
+        <planeGeometry args={[120, 120]} />
+        <meshStandardMaterial color={groundColor} roughness={0.95} />
       </mesh>
 
-      {/* Black-and-white Indonesian curb (Kanstin) */}
-      {Array.from({ length: 18 }).map((_, i) => (
-        <mesh key={i} position={[-8.5 + i, 0.08, 5.58]} castShadow receiveShadow>
-          <boxGeometry args={[0.98, 0.16, 0.24]} />
-          <meshStandardMaterial color={i % 2 === 0 ? '#f8fafc' : '#0f172a'} roughness={0.7} />
-        </mesh>
-      ))}
-
-      {/* Wet asphalt street */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 7.9]} receiveShadow>
-        <planeGeometry args={[26, 4.8]} />
+      {/* Clean concrete sidewalk (Trotoar) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 4.9]} receiveShadow>
+        <planeGeometry args={[28, 2.0]} />
         <meshStandardMaterial
-          color={isRain ? '#0f172a' : '#1e293b'}
-          roughness={isRain ? 0.18 : 0.72}
-          metalness={isRain ? 0.45 : 0.1}
+          map={sidewalkTex}
+          roughness={isRain ? 0.35 : 0.85}
+          color={isNight ? '#94a3b8' : '#cbd5e1'}
         />
       </mesh>
 
-      {/* Subtle wet puddles reflecting warm lamps */}
+      {/* Low black-and-white curb (Kanstin) */}
+      {Array.from({ length: 24 }).map((_, i) => (
+        <mesh key={i} position={[-11.5 + i, 0.06, 5.88]} receiveShadow>
+          <boxGeometry args={[0.98, 0.12, 0.2]} />
+          <meshStandardMaterial color={i % 2 === 0 ? '#e2e8f0' : '#1e293b'} roughness={0.78} />
+        </mesh>
+      ))}
+
+      {/* Textured asphalt street */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.015, 8.5]} receiveShadow>
+        <planeGeometry args={[60, 5.2]} />
+        <meshStandardMaterial
+          map={asphaltTex}
+          roughness={isRain ? 0.22 : 0.82}
+          metalness={isRain ? 0.35 : 0.05}
+          color={isRain ? '#64748b' : '#94a3b8'}
+        />
+      </mesh>
+
+      {/* Subtle wet puddles when raining */}
       {isRain && (
         <>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-1.4, -0.012, 7.2]}>
-            <circleGeometry args={[1.3, 20]} />
-            <meshStandardMaterial color="#334155" roughness={0.05} metalness={0.85} transparent opacity={0.55} />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-1.8, -0.008, 7.6]}>
+            <circleGeometry args={[1.4, 24]} />
+            <meshStandardMaterial color="#475569" roughness={0.06} metalness={0.85} transparent opacity={0.45} />
           </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2.6, -0.012, 8.2]}>
-            <circleGeometry args={[1.1, 18]} />
-            <meshStandardMaterial color="#334155" roughness={0.05} metalness={0.85} transparent opacity={0.5} />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2.8, -0.008, 8.8]}>
+            <circleGeometry args={[1.15, 22]} />
+            <meshStandardMaterial color="#475569" roughness={0.06} metalness={0.85} transparent opacity={0.42} />
           </mesh>
         </>
       )}
 
-      {/* Zebra cross stripes */}
+      {/* Clean zebra cross stripes */}
       {Array.from({ length: 5 }).map((_, i) => (
-        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-2.6, -0.01, 6.2 + i * 0.85]}>
-          <planeGeometry args={[1.8, 0.42]} />
-          <meshStandardMaterial color="#e2e8f0" roughness={0.6} transparent opacity={0.85} />
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-2.6, -0.005, 6.6 + i * 0.9]}>
+          <planeGeometry args={[1.9, 0.38]} />
+          <meshStandardMaterial color="#e2e8f0" roughness={0.72} transparent opacity={0.82} />
         </mesh>
       ))}
 
-      {/* Front terrace awning / corrugated canopy */}
-      <mesh position={[0, 3.05, 3.8]} rotation={[0.24, 0, 0]} castShadow>
-        <boxGeometry args={[9.8, 0.12, 1.85]} />
-        <meshStandardMaterial color="#7c2d12" roughness={0.55} metalness={0.25} />
-      </mesh>
-
-      {/* Wooden outdoor waiting bench */}
-      <group position={[-1.6, 0, 4.1]}>
-        <RoundedBox args={[1.6, 0.12, 0.5]} radius={0.03} position={[0, 0.46, 0]} castShadow>
-          <meshStandardMaterial color="#78350f" roughness={0.7} />
-        </RoundedBox>
-        <RoundedBox args={[1.6, 0.42, 0.1]} radius={0.02} position={[0, 0.72, -0.22]} castShadow>
-          <meshStandardMaterial color="#78350f" roughness={0.7} />
-        </RoundedBox>
-        <mesh position={[-0.65, 0.23, 0]}>
-          <boxGeometry args={[0.1, 0.46, 0.42]} />
-          <meshStandardMaterial color="#1e293b" />
+      {/* Clean streetlight pole */}
+      <group position={[-5.4, 0, 5.3]}>
+        <mesh position={[0, 2.3, 0]} castShadow>
+          <cylinderGeometry args={[0.06, 0.085, 4.6, 12]} />
+          <meshStandardMaterial color="#334155" metalness={0.55} roughness={0.45} />
         </mesh>
-        <mesh position={[0.65, 0.23, 0]}>
-          <boxGeometry args={[0.1, 0.46, 0.42]} />
-          <meshStandardMaterial color="#1e293b" />
+        <mesh position={[0.42, 4.55, 0]} rotation={[0, 0, -Math.PI / 2]}>
+          <cylinderGeometry args={[0.04, 0.04, 0.92, 10]} />
+          <meshStandardMaterial color="#334155" metalness={0.55} roughness={0.45} />
         </mesh>
-      </group>
-
-      {/* Promo A-frame chalkboard */}
-      <group position={[1.45, 0, 4.35]} rotation={[0, -0.25, 0]}>
-        <mesh position={[0, 0.48, 0]} rotation={[-0.12, 0, 0]} castShadow>
-          <boxGeometry args={[0.62, 0.92, 0.06]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.85} />
-        </mesh>
-        <mesh position={[0, 0.5, 0.035]} rotation={[-0.12, 0, 0]}>
-          <planeGeometry args={[0.5, 0.72]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.9} />
-        </mesh>
-      </group>
-
-      {/* Two parked motorcycles on the right curb */}
-      {[3.15, 4.2].map((mx, i) => (
-        <group key={i} position={[mx, 0, 4.7]} rotation={[0, -0.35 + i * 0.1, 0]}>
-          <RoundedBox args={[0.42, 0.36, 1.18]} radius={0.07} position={[0, 0.46, 0]} castShadow>
-            <meshStandardMaterial color={i === 0 ? '#991b1b' : '#1e293b'} roughness={0.4} metalness={0.3} />
-          </RoundedBox>
-          <mesh position={[0, 0.22, 0.45]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.22, 0.22, 0.12, 12]} />
-            <meshStandardMaterial color="#020617" roughness={0.9} />
-          </mesh>
-          <mesh position={[0, 0.22, -0.45]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.22, 0.22, 0.12, 12]} />
-            <meshStandardMaterial color="#020617" roughness={0.9} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Streetlight pole with warm night glow */}
-      <group position={[-4.8, 0, 5.15]}>
-        <mesh position={[0, 2.5, 0]} castShadow>
-          <cylinderGeometry args={[0.08, 0.11, 5.0, 12]} />
-          <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.45} />
-        </mesh>
-        <mesh position={[0.45, 4.9, 0]} rotation={[0, 0, -Math.PI / 2]}>
-          <cylinderGeometry args={[0.05, 0.05, 1.0, 10]} />
-          <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.45} />
-        </mesh>
-        <mesh position={[0.92, 4.78, 0]}>
-          <boxGeometry args={[0.38, 0.12, 0.22]} />
-          <meshStandardMaterial color={isNight ? '#fef08a' : '#cbd5e1'} emissive={isNight ? '#fbbf24' : '#000000'} emissiveIntensity={isNight ? 2.2 : 0} />
+        <mesh position={[0.85, 4.46, 0]}>
+          <boxGeometry args={[0.32, 0.09, 0.18]} />
+          <meshStandardMaterial
+            color={isNight ? '#fef08a' : '#cbd5e1'}
+            emissive={isNight ? '#fbbf24' : '#000000'}
+            emissiveIntensity={isNight ? 2.0 : 0}
+          />
         </mesh>
         {isNight && (
-          <pointLight position={[0.92, 4.4, 0.4]} intensity={4.2} distance={11} color="#fdba74" />
+          <pointLight position={[0.85, 4.1, 0.3]} intensity={3.5} distance={12} color="#fdba74" />
         )}
       </group>
-
-      {/* Small Indonesian food cart (Gerobak malam) on far left */}
-      <group position={[-6.4, 0, 4.55]} rotation={[0, 0.2, 0]}>
-        <RoundedBox args={[1.55, 0.85, 0.78]} radius={0.04} position={[0, 0.85, 0]} castShadow>
-          <meshStandardMaterial color="#78350f" roughness={0.7} />
-        </RoundedBox>
-        <mesh position={[0, 1.5, 0]} castShadow>
-          <boxGeometry args={[1.45, 0.55, 0.65]} />
-          <meshStandardMaterial color="#fef3c7" transparent opacity={0.45} roughness={0.2} />
-        </mesh>
-        <mesh position={[0, 2.02, 0]} castShadow>
-          <boxGeometry args={[1.75, 0.1, 0.95]} />
-          <meshStandardMaterial color="#1e3a8a" roughness={0.6} />
-        </mesh>
-        <mesh position={[-0.45, 0.22, 0.35]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.22, 0.22, 0.08, 12]} />
-          <meshStandardMaterial color="#0f172a" />
-        </mesh>
-        <mesh position={[0.45, 0.22, 0.35]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.22, 0.22, 0.08, 12]} />
-          <meshStandardMaterial color="#0f172a" />
-        </mesh>
-        {isNight && (
-          <pointLight position={[0, 1.65, 0.4]} intensity={1.8} distance={5} color="#fde68a" />
-        )}
-      </group>
-
-      {/* Animated passing motorbike on the asphalt road */}
-      <PassingMotorbike isNight={isNight} />
     </group>
   );
 }
@@ -1512,6 +1473,21 @@ export default function BarbershopScene({
   const wallTex = useWallSlatTexture();
   const hairTex = useHairStrandTexture();
   const signTex = useSignTexture();
+  const asphaltTex = useAsphaltTexture();
+  const sidewalkTex = useSidewalkTexture();
+
+  const skyColor =
+    timeOfDay === 'night'
+      ? '#0f172a'
+      : timeOfDay === 'evening'
+      ? '#3b2f4a'
+      : timeOfDay === 'afternoon'
+      ? weather === 'rain'
+        ? '#475569'
+        : '#64748b'
+      : weather === 'rain'
+      ? '#475569'
+      : '#7ea2c7';
 
   useEffect(() => {
     return () => {
@@ -1564,6 +1540,8 @@ export default function BarbershopScene({
   return (
     <div className="w-full h-[380px] sm:h-[470px] rounded-2xl overflow-hidden border border-slate-700 bg-slate-900 relative">
       <Canvas shadows={shadowsEnabled} dpr={dpr} camera={{ position: [7.6, 6.8, 8.0], fov: 35 }}>
+        <color attach="background" args={[skyColor]} />
+        <fog attach="fog" args={[skyColor, 18, 48]} />
         <hemisphereLight args={[lightColor, '#334155', ambientIntensity]} />
         <directionalLight
           position={[6, 10, 5]}
@@ -1800,7 +1778,7 @@ export default function BarbershopScene({
           />
         )}
 
-        <StreetEnvironment weather={weather} timeOfDay={timeOfDay} />
+        <StreetEnvironment weather={weather} timeOfDay={timeOfDay} asphaltTex={asphaltTex} sidewalkTex={sidewalkTex} />
         <RainEffect active={weather === 'rain'} />
         <BarberPole position={[4.25, 0, -3.35]} />
         <WashStation position={washPos} />
