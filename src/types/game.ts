@@ -130,6 +130,16 @@ export interface TransactionRecord {
   timeLabel: string;
 }
 
+
+export interface SkillTreeItem {
+  id: string;
+  branch: 'Teknik' | 'Pelayanan' | 'Bisnis';
+  name: string;
+  description: string;
+  costPoints: number;
+  requiredLevel: number;
+}
+
 export interface MissionItem {
   id: string;
   title: string;
@@ -138,6 +148,7 @@ export interface MissionItem {
   rewardCash: number;
   rewardXp: number;
   claimed: boolean;
+  scope?: 'daily' | 'weekly';
 }
 
 export interface AchievementItem {
@@ -187,3 +198,67 @@ export const WEATHER_LABELS: Record<WeatherType, string> = {
   rain: 'Hujan',
   hot: 'Panas',
 };
+
+
+export type StorySpeakerId =
+  | 'narator'
+  | 'player'
+  | 'mentor'
+  | 'owner'
+  | 'customer'
+  | 'coworker'
+  | 'supplier';
+
+export type StoryEmotion =
+  | 'neutral'
+  | 'happy'
+  | 'serious'
+  | 'joke'
+  | 'angry'
+  | 'surprised'
+  | 'disappointed'
+  | 'proud';
+
+export interface StoryChoiceEffect {
+  cash?: number;
+  reputation?: number;
+  xp?: number;
+  mentorRelationship?: number;
+  toast?: string;
+}
+
+export interface StoryChoice {
+  id: string;
+  label: string;
+  replySpeaker: StorySpeakerId;
+  replySpeakerName: string;
+  replyText: string;
+  replyEmotion: StoryEmotion;
+  effect?: StoryChoiceEffect;
+}
+
+export interface StoryLine {
+  id: string;
+  speaker: StorySpeakerId;
+  speakerName: string;
+  roleLabel: string;
+  emotion: StoryEmotion;
+  text: string;
+  voiceUrl?: string;
+  choices?: StoryChoice[];
+}
+
+export interface StoryScene {
+  id: string;
+  title: string;
+  tag: string;
+  lines: StoryLine[];
+}
+
+export interface AudioSettings {
+  voiceVolume: number;
+  musicVolume: number;
+  ambientVolume: number;
+  sfxVolume: number;
+  useBrowserVoiceFallback: boolean;
+}

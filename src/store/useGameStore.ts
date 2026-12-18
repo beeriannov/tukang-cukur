@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
   AchievementItem,
+  AudioSettings,
   CustomerNPC,
   CustomerReview,
   DailyReportPoint,
@@ -20,6 +21,7 @@ import {
   INITIAL_ACHIEVEMENTS,
   NPC_NAMES,
   NPC_SHIRT_COLORS,
+  SKILL_TREE_CATALOG,
   UPGRADES_CATALOG,
 } from '@/lib/gameData';
 
@@ -35,6 +37,7 @@ interface GameStore extends PlayerHudState {
   activeCustomer: CustomerNPC | null;
   isMinigameOpen: boolean;
   installedUpgrades: string[];
+  unlockedSkills: string[];
   employees: HiredEmployee[];
   ownedBranches: string[];
   transactions: TransactionRecord[];
@@ -42,9 +45,17 @@ interface GameStore extends PlayerHudState {
   achievements: AchievementItem[];
   soundEnabled: boolean;
   bestScore: number;
+  storyCompletedOpening: boolean;
+  storySeenEvents: string[];
+  mentorRelationship: number;
+  audioSettings: AudioSettings;
 
   setHud: (hud: Partial<PlayerHudState>) => void;
   toggleSound: () => void;
+  setAudioSettings: (patch: Partial<AudioSettings>) => void;
+  markOpeningComplete: () => void;
+  markStoryEventSeen: (eventId: string) => void;
+  applyStoryEffect: (effect: { cash?: number; reputation?: number; xp?: number; mentorRelationship?: number }) => void;
   setPriceMultiplier: (val: number) => void;
   togglePromo: () => void;
   cycleWeather: () => void;
@@ -68,6 +79,7 @@ interface GameStore extends PlayerHudState {
   fireEmployee: (employeeId: string) => void;
   openBranch: (branchId: string) => { ok: boolean; message: string };
   claimMission: (missionId: string) => void;
+  unlockSkill: (skillId: string) => { ok: boolean; message: string };
   resetLocalProgress: () => void;
 }
 
@@ -75,10 +87,12 @@ const TIME_ORDER: TimeOfDay[] = ['morning', 'afternoon', 'evening', 'night'];
 const WEATHER_ORDER: WeatherType[] = ['sunny', 'rain', 'hot'];
 
 const INITIAL_MISSIONS: MissionItem[] = [
-  { id: 'daily-10-cust', title: 'Layani 10 Pelanggan', progress: 0, target: 10, rewardCash: 150000, rewardXp: 100, claimed: false },
-  { id: 'daily-5-good', title: 'Dapatkan 5 Rating Bagus (80+)', progress: 0, target: 5, rewardCash: 100000, rewardXp: 80, claimed: false },
-  { id: 'daily-500k', title: 'Kumpulkan Omzet Rp500.000', progress: 0, target: 500000, rewardCash: 200000, rewardXp: 120, claimed: false },
-  { id: 'hire-first', title: 'Rekrut 1 Karyawan', progress: 0, target: 1, rewardCash: 400000, rewardXp: 200, claimed: false },
+  { id: 'daily-10-cust', title: 'Layani 10 Pelanggan', progress: 0, target: 10, rewardCash: 150000, rewardXp: 100, claimed: false, scope: 'daily' },
+  { id: 'daily-5-good', title: 'Dapatkan 5 Rating Bagus (80+)', progress: 0, target: 5, rewardCash: 100000, rewardXp: 80, claimed: false, scope: 'daily' },
+  { id: 'daily-500k', title: 'Kumpulkan Omzet Rp500.000', progress: 0, target: 500000, rewardCash: 200000, rewardXp: 120, claimed: false, scope: 'daily' },
+  { id: 'hire-first', title: 'Rekrut 1 Karyawan', progress: 0, target: 1, rewardCash: 400000, rewardXp: 200, claimed: false, scope: 'weekly' },
+  { id: 'weekly-25-cust', title: 'Target Mingguan: 25 Pelanggan', progress: 0, target: 25, rewardCash: 550000, rewardXp: 300, claimed: false, scope: 'weekly' },
+  { id: 'weekly-branch', title: 'Target Mingguan: Buka 2 Cabang', progress: 1, target: 2, rewardCash: 1200000, rewardXp: 450, claimed: false, scope: 'weekly' },
 ];
 
 export const useGameStore = create<GameStore>()(
@@ -106,6 +120,7 @@ export const useGameStore = create<GameStore>()(
       activeCustomer: null,
       isMinigameOpen: false,
       installedUpgrades: [],
+      unlockedSkills: [],
       employees: [],
       ownedBranches: ['bekasi-hq'],
       transactions: [],
@@ -113,9 +128,58 @@ export const useGameStore = create<GameStore>()(
       achievements: INITIAL_ACHIEVEMENTS,
       soundEnabled: true,
       bestScore: 0,
+      storyCompletedOpening: false,
+      storySeenEvents: [],
+      mentorRelationship: 10,
+      audioSettings: {
+        voiceVolume: 0.9,
+        musicVolume: 0.3,
+        ambientVolume: 0.4,
+        sfxVolume: 0.7,
+        useBrowserVoiceFallback: true,
+      },
 
       setHud: (hud) => set((state) => ({ ...state, ...hud })),
       toggleSound: () => set((state) => ({ soundEnabled: !state.soundEnabled })),
+      setAudioSettings: (patch) =>
+        set((state) => ({
+          audioSettings: { ...(state.audioSettings ?? { voiceVolume: 0.9, musicVolume: 0.3, ambientVolume: 0.4, sfxVolume: 0.7, useBrowserVoiceFallback: true }), ...patch },
+        })),
+      markOpeningComplete: () => set({ storyCompletedOpening: true }),
+      markStoryEventSeen: (eventId) =>
+        set((state) => ({
+          storySeenEvents: state.storySeenEvents?.includes(eventId)
+            ? state.storySeenEvents
+            : [...(state.storySeenEvents ?? []), eventId],
+        })),
+      applyStoryEffect: (effect) =>
+        set((state) => {
+          const newXp = state.xp + (effect.xp ?? 0);
+          const cashDelta = effect.cash ?? 0;
+          const newTx =
+            cashDelta !== 0
+              ? [
+                  {
+                    id: crypto.randomUUID(),
+                    txType: (cashDelta > 0 ? 'income' : 'expense') as 'income' | 'expense',
+                    category: 'story',
+                    amount: Math.abs(cashDelta),
+                    description: cashDelta > 0 ? 'Bonus Cerita' : 'Keputusan Bisnis Cerita',
+                    timeLabel: `Hari ${state.inGameDay}`,
+                  },
+                  ...state.transactions,
+                ].slice(0, 60)
+              : state.transactions;
+          return {
+            balance: Math.max(0, state.balance + cashDelta),
+            reputation: Math.max(0, state.reputation + (effect.reputation ?? 0)),
+            xp: newXp,
+            level: Math.min(10, 1 + Math.floor(newXp / 500)),
+            mentorRelationship: Math.max(0, Math.min(100, (state.mentorRelationship ?? 10) + (effect.mentorRelationship ?? 0))),
+            transactions: newTx,
+          };
+        }),
+
       setPriceMultiplier: (val) => set({ priceMultiplier: Math.max(0.8, Math.min(1.3, Number(val.toFixed(2)))) }),
       togglePromo: () => set((state) => ({ promoActive: !state.promoActive })),
       cycleWeather: () =>
@@ -132,7 +196,10 @@ export const useGameStore = create<GameStore>()(
           return `Waktu berlanjut ke ${TIME_ORDER[idx + 1] === 'afternoon' ? 'Siang' : TIME_ORDER[idx + 1] === 'evening' ? 'Sore' : 'Malam'}.`;
         }
 
-        const empIncome = state.employees.reduce((s, e) => s + e.passiveIncomePerDay, 0);
+        const hasLeaderAura = (state.unlockedSkills ?? []).includes('leader-aura');
+        const hasSmartOps = (state.unlockedSkills ?? []).includes('smart-ops');
+        const empIncomeRaw = state.employees.reduce((s, e) => s + e.passiveIncomePerDay, 0);
+        const empIncome = hasLeaderAura ? Math.round(empIncomeRaw * 1.15) : empIncomeRaw;
         const empSalary = state.employees.reduce((s, e) => s + e.salaryPerDay, 0);
         const branchIncome = state.ownedBranches.reduce((s, id) => {
           const b = BRANCHES_CATALOG.find((x) => x.id === id);
@@ -142,7 +209,8 @@ export const useGameStore = create<GameStore>()(
           const b = BRANCHES_CATALOG.find((x) => x.id === id);
           return s + (b ? b.rentPerDay : 0);
         }, 0);
-        const utilityCost = (state.utilityBillPerDay ?? 25000) * Math.max(1, state.ownedBranches.length);
+        const utilityCostBase = (state.utilityBillPerDay ?? 25000) * Math.max(1, state.ownedBranches.length);
+        const utilityCost = hasSmartOps ? Math.round(utilityCostBase * 0.8) : utilityCostBase;
 
         const totalIncome = empIncome + branchIncome;
         const totalExpense = empSalary + branchRent + utilityCost;
@@ -204,6 +272,7 @@ export const useGameStore = create<GameStore>()(
           dailyRevenue: 0,
           dailyExpense: 0,
           dailyHistory: updatedHist.slice(-30),
+          employees: state.employees.map((e) => ({ ...e, satisfaction: Math.max(40, e.satisfaction - 2) })),
           transactions: [...newTxs, ...state.transactions].slice(0, 60),
         });
 
@@ -291,6 +360,7 @@ export const useGameStore = create<GameStore>()(
             if (m.id === 'daily-10-cust') return { ...m, progress: Math.min(m.target, newServed) };
             if (m.id === 'daily-5-good') return { ...m, progress: Math.min(m.target, newGood) };
             if (m.id === 'daily-500k') return { ...m, progress: Math.min(m.target, newDailyRev) };
+            if (m.id === 'weekly-25-cust') return { ...m, progress: Math.min(m.target, newServed) };
             return m;
           });
 
@@ -536,6 +606,7 @@ export const useGameStore = create<GameStore>()(
           dailyExpense: state.dailyExpense + branch.openCost,
           reputation: state.reputation + 20,
           ownedBranches: newBranches,
+          missions: state.missions.map((m) => (m.id === 'weekly-branch' && !m.claimed ? { ...m, progress: Math.min(m.target, newBranches.length) } : m)),
           achievements: updatedAchievements,
           transactions: [newTx, ...state.transactions].slice(0, 60),
         });
@@ -569,6 +640,29 @@ export const useGameStore = create<GameStore>()(
           };
         }),
 
+      unlockSkill: (skillId) => {
+        const state = get();
+        const skill = SKILL_TREE_CATALOG.find((s) => s.id === skillId);
+        if (!skill) return { ok: false, message: 'Skill tidak ditemukan.' };
+        const owned = state.unlockedSkills ?? [];
+        if (owned.includes(skillId)) return { ok: false, message: 'Skill sudah dibuka.' };
+        if (state.level < skill.requiredLevel) {
+          return { ok: false, message: `Butuh minimal Lv.${skill.requiredLevel}.` };
+        }
+        const spent = owned.reduce((sum, id) => {
+          const item = SKILL_TREE_CATALOG.find((x) => x.id === id);
+          return sum + (item?.costPoints ?? 1);
+        }, 0);
+        // Players earn 1 Skill Point at start + 1 per level gained
+        const totalPoints = state.level;
+        const available = Math.max(0, totalPoints - spent);
+        if (available < skill.costPoints) {
+          return { ok: false, message: `Skill Point kurang (tersisa ${available}, butuh ${skill.costPoints}). Naikkan level dulu!` };
+        }
+        set({ unlockedSkills: [...owned, skillId] });
+        return { ok: true, message: `Skill "${skill.name}" berhasil dibuka!` };
+      },
+
       resetLocalProgress: () =>
         set({
           level: 1,
@@ -590,6 +684,7 @@ export const useGameStore = create<GameStore>()(
           activeCustomer: null,
           isMinigameOpen: false,
           installedUpgrades: [],
+          unlockedSkills: [],
           employees: [],
           ownedBranches: ['bekasi-hq'],
           transactions: [],
@@ -618,6 +713,7 @@ export const useGameStore = create<GameStore>()(
         reviews: state.reviews,
         dailyHistory: state.dailyHistory,
         installedUpgrades: state.installedUpgrades,
+        unlockedSkills: state.unlockedSkills,
         employees: state.employees,
         ownedBranches: state.ownedBranches,
         transactions: state.transactions,
@@ -625,6 +721,10 @@ export const useGameStore = create<GameStore>()(
         achievements: state.achievements,
         soundEnabled: state.soundEnabled,
         bestScore: state.bestScore,
+        storyCompletedOpening: state.storyCompletedOpening,
+        storySeenEvents: state.storySeenEvents,
+        mentorRelationship: state.mentorRelationship,
+        audioSettings: state.audioSettings,
       }),
     }
   )

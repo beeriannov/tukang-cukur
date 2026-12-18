@@ -28,11 +28,15 @@ import {
   TrendingUp,
   Gift,
   MessageSquare,
+  Clapperboard,
 } from 'lucide-react';
 import { useGameStore } from '@/store/useGameStore';
 import HaircutMinigame from '@/components/game/HaircutMinigame';
+import StoryDialogueOverlay from '@/components/game/StoryDialogueOverlay';
+import { buildOpeningScene, STORY_EVENTS } from '@/lib/storyData';
+import { DEFAULT_AUDIO_SETTINGS, storyAudioManager } from '@/lib/audioManager';
 import type { GraphicsQuality } from '@/components/game/BarbershopScene';
-import { CAREER_TITLES, CustomerNPC, TIME_LABELS, WEATHER_LABELS } from '@/types/game';
+import { CAREER_TITLES, CustomerNPC, StoryChoice, StoryScene, TIME_LABELS, WEATHER_LABELS } from '@/types/game';
 import {
   BRANCHES_CATALOG,
   CUSTOMER_PERSONALITIES,
@@ -40,6 +44,7 @@ import {
   NPC_NAMES,
   NPC_SHIRT_COLORS,
   SERVICES_CATALOG,
+  SKILL_TREE_CATALOG,
   UPGRADES_CATALOG,
 } from '@/lib/gameData';
 
@@ -101,12 +106,20 @@ export default function GamePage() {
     activeCustomer,
     isMinigameOpen,
     installedUpgrades,
+    unlockedSkills,
     employees,
     ownedBranches,
     transactions,
     missions,
     achievements,
     soundEnabled,
+    storyCompletedOpening,
+    storySeenEvents,
+    audioSettings,
+    setAudioSettings,
+    markOpeningComplete,
+    markStoryEventSeen,
+    applyStoryEffect,
     spawnCustomer,
     callNextCustomer,
     closeMinigame,
@@ -118,6 +131,7 @@ export default function GamePage() {
     fireEmployee,
     openBranch,
     claimMission,
+    unlockSkill,
     advanceTime,
     toggleSound,
     setPriceMultiplier,
@@ -139,6 +153,7 @@ export default function GamePage() {
   const [quality, setQuality] = useState<GraphicsQuality>('high');
   const [cameraView, setCameraView] = useState<'mirror' | 'side'>('mirror');
   const [burstFeedback, setBurstFeedback] = useState('');
+  const [activeStoryScene, setActiveStoryScene] = useState<StoryScene | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -147,7 +162,30 @@ export default function GamePage() {
   const safeReviews = reviews ?? [];
   const safeHistory = dailyHistory ?? [];
   const safeWeather = weather ?? 'sunny';
+  const safeAudio = audioSettings ?? DEFAULT_AUDIO_SETTINGS;
+
+  useEffect(() => {
+    if (mounted && !storyCompletedOpening) {
+      setActiveStoryScene(buildOpeningScene(characterName));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted]);
+
+  useEffect(() => {
+    if (!mounted) return;
+    storyAudioManager.updateAmbient(safeWeather, safeAudio.ambientVolume, soundEnabled);
+    return () => {
+      storyAudioManager.stopAmbient();
+    };
+  }, [mounted, safeWeather, safeAudio.ambientVolume, soundEnabled]);
+
   const safePriceMult = priceMultiplier ?? 1.0;
+  const safeSkills = unlockedSkills ?? [];
+  const spentSkillPoints = safeSkills.reduce((sum, id) => {
+    const item = SKILL_TREE_CATALOG.find((x) => x.id === id);
+    return sum + (item?.costPoints ?? 1);
+  }, 0);
+  const availableSkillPoints = Math.max(0, level - spentSkillPoints);
 
   const avgRating =
     safeReviews.length > 0
@@ -226,7 +264,8 @@ export default function GamePage() {
   const handleMinigameComplete = (score: number) => {
     if (!activeCustomer) return;
     const pTpl = CUSTOMER_PERSONALITIES.find((p) => p.key === activeCustomer.personality);
-    const tipMult = pTpl?.tipMultiplier ?? 1.0;
+    const skillTipBoost = safeSkills.includes('charisma') ? 1.25 : 1.0;
+    const tipMult = (pTpl?.tipMultiplier ?? 1.0) * skillTipBoost;
     const tip =
       score >= 90
         ? Math.round(activeCustomer.price * 0.25 * tipMult)
@@ -234,8 +273,10 @@ export default function GamePage() {
         ? Math.round(activeCustomer.price * 0.1 * tipMult)
         : 0;
     const totalPaid = activeCustomer.price + tip;
-    const xpEarned = Math.max(12, Math.round(25 * (0.5 + score / 100)));
-    const repAdded = score >= 80 ? 3 : score >= 60 ? 1 : -1;
+    const baseXp = Math.max(12, Math.round(25 * (0.5 + score / 100)));
+    const xpEarned = safeSkills.includes('master-blend') ? Math.round(baseXp * 1.2) : baseXp;
+    const repBonusSkill = safeSkills.includes('reputation-boost') && score >= 80 ? 1 : 0;
+    const repAdded = (score >= 80 ? 3 : score >= 60 ? 1 : -1) + repBonusSkill;
     const newLevel = Math.min(10, 1 + Math.floor((xp + xpEarned) / 500));
 
     finishCustomer(
@@ -345,7 +386,14 @@ export default function GamePage() {
                 <WeatherIcon size={13} />
               </button>
               <button
-                onClick={() => setLastFeedback(advanceTime())}
+                onClick={() => {
+                  const msg = advanceTime();
+                  setLastFeedback(msg);
+                  const unseen = STORY_EVENTS.filter((ev) => !(storySeenEvents ?? []).includes(ev.id));
+                  if (unseen.length > 0 && !activeStoryScene) {
+                    setActiveStoryScene(unseen[0]);
+                  }
+                }}
                 className="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold"
               >
                 Lanjut
@@ -447,6 +495,13 @@ export default function GamePage() {
                 >
                   Auto NPC: {autoQueue ? 'ON' : 'OFF'}
                 </button>
+                <button
+                  onClick={() => setActiveStoryScene(buildOpeningScene(characterName))}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 text-amber-300"
+                  title="Putar Ulang Opening Cerita"
+                >
+                  <Clapperboard size={14} /> Opening
+                </button>
                 <select
                   value={quality}
                   onChange={(e) => setQuality(e.target.value as GraphicsQuality)}
@@ -510,6 +565,7 @@ export default function GamePage() {
                     <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
                       {m.claimed && <CheckCircle2 className="text-emerald-400" size={16} />}
                       {m.title}
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${m.scope === 'weekly' ? 'bg-purple-500/20 text-purple-300' : 'bg-sky-500/20 text-sky-300'}`}>{m.scope === 'weekly' ? 'Mingguan' : 'Harian'}</span>
                     </h3>
                     <p className="text-xs text-slate-400 mt-1">
                       Reward: Rp{m.rewardCash.toLocaleString('id-ID')} + {m.rewardXp} XP
@@ -745,6 +801,61 @@ export default function GamePage() {
               </button>
             </div>
 
+            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-base text-sky-300">Skill Tree Barber</h3>
+                  <p className="text-xs text-slate-400">Dapat 1 Skill Point setiap naik level. Bonus langsung aktif di gameplay!</p>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold">
+                  Skill Point Tersedia: {availableSkillPoints}
+                </span>
+              </div>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {SKILL_TREE_CATALOG.map((sk) => {
+                  const unlocked = safeSkills.includes(sk.id);
+                  const lockedLvl = level < sk.requiredLevel;
+                  const canBuy = !unlocked && !lockedLvl && availableSkillPoints >= sk.costPoints;
+                  return (
+                    <div
+                      key={sk.id}
+                      className={`rounded-xl border p-3 flex flex-col justify-between gap-2 ${
+                        unlocked
+                          ? 'bg-sky-500/10 border-sky-400/40'
+                          : 'bg-slate-950 border-slate-800'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-semibold">
+                            {sk.branch} · Lv.{sk.requiredLevel}+
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-semibold">
+                            {sk.costPoints} SP
+                          </span>
+                        </div>
+                        <h4 className="font-bold text-sm mt-1.5">{sk.name}</h4>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{sk.description}</p>
+                      </div>
+                      <button
+                        disabled={!canBuy}
+                        onClick={() => setLastFeedback(unlockSkill(sk.id).message)}
+                        className={`w-full py-1.5 rounded-lg text-xs font-bold ${
+                          unlocked
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : canBuy
+                            ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                            : 'bg-slate-800 text-slate-500'
+                        }`}
+                      >
+                        {unlocked ? 'Aktif' : lockedLvl ? `Butuh Lv.${sk.requiredLevel}` : `Buka (${sk.costPoints} SP)`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {achievements.map((a) => (
                 <div
@@ -928,7 +1039,7 @@ export default function GamePage() {
       {isMinigameOpen && activeCustomer && (
         <HaircutMinigame
           customer={activeCustomer}
-          hasProClipper={installedUpgrades.includes('clipper-pro')}
+          hasProClipper={installedUpgrades.includes('clipper-pro') || safeSkills.includes('steady-hand')}
           soundEnabled={soundEnabled}
           onToolChange={setCutToolIndex}
           onCutBurst={handleCutBurst}
@@ -939,6 +1050,29 @@ export default function GamePage() {
             setLastReaction('neutral');
     setBurstFeedback('');
             closeMinigame();
+          }}
+        />
+      )}
+
+      {activeStoryScene && (
+        <StoryDialogueOverlay
+          scene={activeStoryScene}
+          audioSettings={safeAudio}
+          soundEnabled={soundEnabled}
+          onUpdateAudio={setAudioSettings}
+          onApplyChoiceEffect={(ch: StoryChoice) => {
+            if (ch.effect) {
+              applyStoryEffect(ch.effect);
+              if (ch.effect.toast) setLastFeedback(ch.effect.toast);
+            }
+          }}
+          onFinish={() => {
+            if (activeStoryScene.id === 'opening-cinematic') {
+              markOpeningComplete();
+            } else {
+              markStoryEventSeen(activeStoryScene.id);
+            }
+            setActiveStoryScene(null);
           }}
         />
       )}
