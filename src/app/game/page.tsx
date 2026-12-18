@@ -20,9 +20,11 @@ import {
   Building2,
   Trophy,
   RotateCcw,
+  Brush,
 } from 'lucide-react';
 import { useGameStore } from '@/store/useGameStore';
 import HaircutMinigame from '@/components/game/HaircutMinigame';
+import type { GraphicsQuality } from '@/components/game/BarbershopScene';
 import { CAREER_TITLES, CustomerNPC, TIME_LABELS } from '@/types/game';
 import {
   BRANCHES_CATALOG,
@@ -36,6 +38,31 @@ import {
 const BarbershopScene = dynamic(() => import('@/components/game/BarbershopScene'), { ssr: false });
 
 type ActiveTab = 'studio' | 'missions' | 'upgrades' | 'employees' | 'branches' | 'finance' | 'career';
+
+function playSweepSound() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const bufferSize = ctx.sampleRate * 0.25;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 900;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.14;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+  } catch {}
+}
 
 export default function GamePage() {
   const {
@@ -79,6 +106,10 @@ export default function GamePage() {
   const [lastFeedback, setLastFeedback] = useState('');
   const [cutToolIndex, setCutToolIndex] = useState(0);
   const [cutBurstKey, setCutBurstKey] = useState(0);
+  const [cutStageProgress, setCutStageProgress] = useState<[number, number, number]>([0, 0, 0]);
+  const [lastReaction, setLastReaction] = useState<'neutral' | 'happy' | 'wince'>('neutral');
+  const [hairPileCount, setHairPileCount] = useState(0);
+  const [quality, setQuality] = useState<GraphicsQuality>('high');
 
   useEffect(() => {
     setMounted(true);
@@ -113,6 +144,30 @@ export default function GamePage() {
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, autoQueue, level, reputation]);
+
+  const handleCallNext = () => {
+    setCutStageProgress([0, 0, 0]);
+    setLastReaction('neutral');
+    callNextCustomer();
+  };
+
+  const handleCutBurst = (stageIdx: number, score: number) => {
+    setCutBurstKey((k) => k + 1);
+    setHairPileCount((c) => Math.min(80, c + 12));
+    setCutStageProgress((prev) => {
+      const next: [number, number, number] = [...prev];
+      next[stageIdx] = Math.min(1, Math.max(0.4, score / 100));
+      return next;
+    });
+    setLastReaction(score >= 70 ? 'happy' : 'wince');
+  };
+
+  const handleSweep = () => {
+    if (hairPileCount === 0) return;
+    if (soundEnabled) playSweepSound();
+    setHairPileCount(0);
+    setLastFeedback('Sisa potongan rambut di lantai sudah disapu bersih!');
+  };
 
   const handleMinigameComplete = (score: number) => {
     if (!activeCustomer) return;
@@ -258,6 +313,10 @@ export default function GamePage() {
               isCutting={isMinigameOpen && !!activeCustomer}
               cutToolIndex={cutToolIndex}
               cutBurstKey={cutBurstKey}
+              cutStageProgress={cutStageProgress}
+              lastReaction={lastReaction}
+              hairPileCount={hairPileCount}
+              quality={quality}
             />
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-slate-900 border border-slate-800 p-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -268,11 +327,18 @@ export default function GamePage() {
                   <Plus size={15} /> Datangkan Pelanggan
                 </button>
                 <button
-                  onClick={callNextCustomer}
+                  onClick={handleCallNext}
                   disabled={queue.length === 0 || !!activeCustomer}
                   className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-xs sm:text-sm"
                 >
                   Panggil Antrean ({queue.length})
+                </button>
+                <button
+                  onClick={handleSweep}
+                  disabled={hairPileCount === 0}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold border border-slate-700"
+                >
+                  <Brush size={14} className="text-amber-300" /> Sapu ({hairPileCount})
                 </button>
                 <button
                   onClick={() => setAutoQueue((v) => !v)}
@@ -284,6 +350,17 @@ export default function GamePage() {
                 >
                   Auto NPC: {autoQueue ? 'ON' : 'OFF'}
                 </button>
+                <select
+                  value={quality}
+                  onChange={(e) => setQuality(e.target.value as GraphicsQuality)}
+                  className="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200"
+                  title="Kualitas Grafis 3D"
+                >
+                  <option value="low">Grafis: Low</option>
+                  <option value="medium">Grafis: Medium</option>
+                  <option value="high">Grafis: High</option>
+                  <option value="ultra">Grafis: Ultra</option>
+                </select>
               </div>
               {lastFeedback && <p className="text-xs sm:text-sm text-emerald-400 font-medium">{lastFeedback}</p>}
             </div>
@@ -598,7 +675,7 @@ export default function GamePage() {
           hasProClipper={installedUpgrades.includes('clipper-pro')}
           soundEnabled={soundEnabled}
           onToolChange={setCutToolIndex}
-          onCutBurst={() => setCutBurstKey((k) => k + 1)}
+          onCutBurst={handleCutBurst}
           onComplete={handleMinigameComplete}
           onCancel={closeMinigame}
         />
