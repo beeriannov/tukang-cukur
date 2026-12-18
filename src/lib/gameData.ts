@@ -1,7 +1,9 @@
 import {
   AchievementItem,
   BranchCatalogItem,
+  CustomerCategory,
   EmployeeCandidate,
+  PersonalityKey,
   ServiceCatalogItem,
   UpgradeCatalogItem,
 } from '@/types/game';
@@ -14,13 +16,100 @@ export const SERVICES_CATALOG: ServiceCatalogItem[] = [
   { slug: 'low-fade', name: 'Low Fade', price: 45000, difficulty: 2, requiredLevel: 2, xpReward: 40, reputationReward: 4 },
   { slug: 'mid-fade', name: 'Mid Fade', price: 45000, difficulty: 2, requiredLevel: 2, xpReward: 40, reputationReward: 4 },
   { slug: 'beard-trim', name: 'Beard Trim', price: 25000, difficulty: 2, requiredLevel: 2, xpReward: 25, reputationReward: 3 },
+  { slug: 'textured-crop', name: 'Textured Crop', price: 50000, difficulty: 2, requiredLevel: 2, xpReward: 45, reputationReward: 4 },
   { slug: 'high-fade', name: 'High Fade', price: 50000, difficulty: 3, requiredLevel: 3, xpReward: 50, reputationReward: 5 },
   { slug: 'taper-fade', name: 'Taper Fade', price: 55000, difficulty: 3, requiredLevel: 3, xpReward: 55, reputationReward: 6 },
+  { slug: 'comma-hair', name: 'Comma Hair', price: 55000, difficulty: 3, requiredLevel: 3, xpReward: 55, reputationReward: 6 },
   { slug: 'french-crop', name: 'French Crop', price: 55000, difficulty: 3, requiredLevel: 3, xpReward: 55, reputationReward: 6 },
   { slug: 'undercut', name: 'Undercut', price: 50000, difficulty: 3, requiredLevel: 3, xpReward: 50, reputationReward: 5 },
+  { slug: 'slick-back', name: 'Slick Back', price: 60000, difficulty: 4, requiredLevel: 4, xpReward: 65, reputationReward: 7 },
   { slug: 'skin-fade', name: 'Skin Fade', price: 60000, difficulty: 4, requiredLevel: 4, xpReward: 70, reputationReward: 8 },
   { slug: 'pompadour', name: 'Pompadour', price: 65000, difficulty: 4, requiredLevel: 5, xpReward: 80, reputationReward: 9 },
   { slug: 'hair-coloring', name: 'Hair Coloring', price: 150000, difficulty: 5, requiredLevel: 6, xpReward: 120, reputationReward: 15 },
+];
+
+export interface PersonalityTemplate {
+  key: PersonalityKey;
+  label: string;
+  category: CustomerCategory;
+  quote: (serviceName: string) => string;
+  tipMultiplier: number;
+  patienceBase: number;
+  reviewGood: string;
+  reviewBad: string;
+}
+
+export const CUSTOMER_PERSONALITIES: PersonalityTemplate[] = [
+  {
+    key: 'ramah',
+    label: 'Ramah',
+    category: 'regular',
+    quote: (s) => `Santai aja bang, saya mau ${s} yang rapi ya!`,
+    tipMultiplier: 1.1,
+    patienceBase: 100,
+    reviewGood: 'Barbernya ramah banget, hasil potongannya mantap dan nyaman.',
+    reviewBad: 'Orangnya ramah sih, tapi potongannya masih kurang rapi sedikit.',
+  },
+  {
+    key: 'cerewet',
+    label: 'Cerewet',
+    category: 'picky',
+    quote: (s) => `Bang, ${s}-nya jangan kependekan ya, sampingnya tipis halus aja.`,
+    tipMultiplier: 1.0,
+    patienceBase: 78,
+    reviewGood: 'Tadinya khawatir, ternyata detailnya pas banget sesuai request!',
+    reviewBad: 'Sudah dibilang jangan kependekan, tapi kurang pas di samping.',
+  },
+  {
+    key: 'pendiam',
+    label: 'Pendiam',
+    category: 'regular',
+    quote: (s) => `${s} aja bang.`,
+    tipMultiplier: 1.05,
+    patienceBase: 95,
+    reviewGood: 'Simpel, cepat, rapi. Mantap.',
+    reviewBad: 'Biasa saja, perlu lebih teliti.',
+  },
+  {
+    key: 'perfeksionis',
+    label: 'Perfeksionis',
+    category: 'vip',
+    quote: (s) => `Bisa ${s} yang simetris banget bang? Gradasi harus mulus.`,
+    tipMultiplier: 1.3,
+    patienceBase: 72,
+    reviewGood: 'Simetri dan gradasinya luar biasa. Standar barbershop premium!',
+    reviewBad: 'Masih ada bagian yang kurang simetris, tolong ditingkatkan.',
+  },
+  {
+    key: 'terburu_buru',
+    label: 'Terburu-buru',
+    category: 'rushed',
+    quote: (s) => `Gas bang ${s}, saya ada meeting sebentar lagi!`,
+    tipMultiplier: 1.15,
+    patienceBase: 60,
+    reviewGood: 'Cepat dan hasilnya tetap keren, menyelamatkan jadwal saya!',
+    reviewBad: 'Agak buru-buru jadinya finishing kurang maksimal.',
+  },
+  {
+    key: 'loyal',
+    label: 'Loyal',
+    category: 'loyal',
+    quote: (s) => `Seperti biasa bang, langganan ${s} di sini!`,
+    tipMultiplier: 1.25,
+    patienceBase: 100,
+    reviewGood: 'Sudah langganan lama dan kualitasnya selalu konsisten bagus!',
+    reviewBad: 'Biasanya bagus banget, kali ini agak menurun sedikit.',
+  },
+  {
+    key: 'komplain',
+    label: 'Kritis',
+    category: 'picky',
+    quote: (s) => `Saya coba ${s} di sini ya, semoga nggak ngecewain.`,
+    tipMultiplier: 0.95,
+    patienceBase: 65,
+    reviewGood: 'Di luar dugaan, ternyata hasilnya bagus dan pelayanan oke.',
+    reviewBad: 'Pelayanan perlu diperbaiki, hasilnya belum memuaskan.',
+  },
 ];
 
 export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [

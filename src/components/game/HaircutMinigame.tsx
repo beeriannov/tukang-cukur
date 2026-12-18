@@ -68,6 +68,34 @@ function getServiceSteps(slug: string): StepDef[] {
       { name: 'Garis Hairline', desc: 'Rapikan tepi dahi & pelipis.', action: 'RAPIKAN' },
     ];
   }
+  if (slug === 'comma-hair') {
+    return [
+      { name: 'Taper Samping', desc: 'Rapikan samping agar tetap natural.', action: 'RAPIKAN' },
+      { name: 'Layer Poni', desc: 'Potong poni depan untuk lengkungan koma.', action: 'POTONG' },
+      { name: 'Blow & Wax', desc: 'Bentuk belahan koma ke dalam.', action: 'BENTUK' },
+    ];
+  }
+  if (slug === 'textured-crop' || slug === 'french-crop') {
+    return [
+      { name: 'Fade Samping', desc: 'Buat gradasi samping bersih & tajam.', action: 'POTONG' },
+      { name: 'Texturize Atas', desc: 'Gunting cacah untuk tekstur berlapis.', action: 'TEXTURIZE' },
+      { name: 'Matte Clay', desc: 'Rapikan poni depan lurus bertekstur.', action: 'STYLING' },
+    ];
+  }
+  if (slug === 'slick-back' || slug === 'pompadour') {
+    return [
+      { name: 'Undercut Samping', desc: 'Pangkas tipis kiri, kanan & belakang.', action: 'POTONG' },
+      { name: 'Blend Mahkota', desc: 'Hubungkan panjang atas ke samping.', action: 'GRADASI' },
+      { name: 'Pomade & Sisir', desc: 'Sisir ke belakang dengan volume tinggi.', action: 'STYLING' },
+    ];
+  }
+  if (slug === 'beard-trim') {
+    return [
+      { name: 'Ratakan Janggut', desc: 'Sesuaikan panjang janggut & kumis.', action: 'TRIM' },
+      { name: 'Bentuk Garis Pipi', desc: 'Rapikan kontur rahang & pipi.', action: 'GARIS' },
+      { name: 'Beard Oil', desc: 'Oleskan minyak untuk hasil rapi.', action: 'SELESAIKAN' },
+    ];
+  }
   return [
     { name: 'Clipper Dasar', desc: 'Ratakan samping & bentuk base fade.', action: 'POTONG' },
     { name: 'Trimmer Fade', desc: 'Haluskan gradasi belakang & tengkuk.', action: 'POTONG' },
@@ -164,12 +192,6 @@ export default function HaircutMinigame({
     };
   }, [isFinishing]);
 
-  useEffect(() => {
-    return () => {
-      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
-    };
-  }, []);
-
   const handleAction = () => {
     if (isFinishing) return;
     const center = 50;
@@ -199,6 +221,23 @@ export default function HaircutMinigame({
     }
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        handleAction();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  useEffect(() => {
+    return () => {
+      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+    };
+  }, []);
+
   const tool = steps[round - 1];
   const Icon =
     customer.serviceSlug === 'hair-wash'
@@ -211,15 +250,22 @@ export default function HaircutMinigame({
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 flex justify-center p-3 sm:p-4 pointer-events-none">
-      <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-slate-900/92 backdrop-blur-md border border-amber-500/40 p-4 text-white shadow-2xl">
-        <div className="flex items-center justify-between gap-2 mb-2">
+      <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-slate-900/95 backdrop-blur-md border border-amber-500/40 p-4 text-white shadow-2xl">
+        <div className="flex items-start justify-between gap-2 mb-1.5">
           <div className="flex items-center gap-2 min-w-0">
             <Icon className="text-amber-400 shrink-0" size={18} />
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold truncate">
-                {customer.serviceName} · {customer.name}
-              </h3>
-              <p className="text-[11px] text-sky-300 flex items-center gap-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="text-sm sm:text-base font-bold truncate">
+                  {customer.serviceName} · {customer.name}
+                </h3>
+                {customer.personalityLabel && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">
+                    {customer.personalityLabel}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-amber-200/90 flex items-center gap-1">
                 <Sparkles size={12} /> {tool.name}: {tool.desc}
               </p>
             </div>
@@ -241,6 +287,12 @@ export default function HaircutMinigame({
             </span>
           </div>
         </div>
+
+        {customer.quote && (
+          <p className="text-[11px] italic text-slate-300 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 mb-2.5">
+            &ldquo;{customer.quote}&rdquo;
+          </p>
+        )}
 
         <div className="relative h-9 w-full rounded-full bg-slate-950 overflow-hidden mb-3 border border-slate-700">
           <div
@@ -270,6 +322,9 @@ export default function HaircutMinigame({
             Batal
           </button>
         </div>
+        <p className="hidden sm:block text-[10px] text-slate-500 text-center mt-1.5">
+          Pintasan keyboard: tekan <strong className="text-slate-300">Space</strong> untuk mengeksekusi
+        </p>
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
 
+export type WeatherType = 'sunny' | 'rain' | 'hot';
+
 export type CustomerCategory =
   | 'regular'
   | 'loyal'
@@ -8,6 +10,15 @@ export type CustomerCategory =
   | 'rushed'
   | 'vip'
   | 'influencer';
+
+export type PersonalityKey =
+  | 'ramah'
+  | 'cerewet'
+  | 'pendiam'
+  | 'perfeksionis'
+  | 'terburu_buru'
+  | 'loyal'
+  | 'komplain';
 
 export type EmployeeRole =
   | 'junior_barber'
@@ -28,6 +39,29 @@ export interface CustomerNPC {
   patience: number;
   shirtColor: string;
   state: 'entering' | 'waiting' | 'seated' | 'serving' | 'paying' | 'leaving';
+  age?: number;
+  personality?: PersonalityKey;
+  personalityLabel?: string;
+  quote?: string;
+  budget?: number;
+}
+
+export interface CustomerReview {
+  id: string;
+  customerName: string;
+  serviceName: string;
+  rating: number;
+  comment: string;
+  timeLabel: string;
+  personalityLabel: string;
+}
+
+export interface DailyReportPoint {
+  day: number;
+  revenue: number;
+  expense: number;
+  customers: number;
+  net: number;
 }
 
 export interface ServiceCatalogItem {
@@ -146,4 +180,10 @@ export const TIME_LABELS: Record<TimeOfDay, string> = {
   afternoon: 'Siang',
   evening: 'Sore',
   night: 'Malam',
+};
+
+export const WEATHER_LABELS: Record<WeatherType, string> = {
+  sunny: 'Cerah',
+  rain: 'Hujan',
+  hot: 'Panas',
 };

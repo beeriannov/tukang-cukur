@@ -3,15 +3,19 @@ import { persist } from 'zustand/middleware';
 import {
   AchievementItem,
   CustomerNPC,
+  CustomerReview,
+  DailyReportPoint,
   EmployeeRole,
   HiredEmployee,
   MissionItem,
   PlayerHudState,
   TimeOfDay,
   TransactionRecord,
+  WeatherType,
 } from '@/types/game';
 import {
   BRANCHES_CATALOG,
+  CUSTOMER_PERSONALITIES,
   EMPLOYEE_ROLES_CATALOG,
   INITIAL_ACHIEVEMENTS,
   NPC_NAMES,
@@ -21,6 +25,12 @@ import {
 
 interface GameStore extends PlayerHudState {
   activeBranchId: string;
+  weather: WeatherType;
+  priceMultiplier: number;
+  promoActive: boolean;
+  utilityBillPerDay: number;
+  reviews: CustomerReview[];
+  dailyHistory: DailyReportPoint[];
   queue: CustomerNPC[];
   activeCustomer: CustomerNPC | null;
   isMinigameOpen: boolean;
@@ -35,6 +45,9 @@ interface GameStore extends PlayerHudState {
 
   setHud: (hud: Partial<PlayerHudState>) => void;
   toggleSound: () => void;
+  setPriceMultiplier: (val: number) => void;
+  togglePromo: () => void;
+  cycleWeather: () => void;
   advanceTime: () => string;
   spawnCustomer: (npc: CustomerNPC) => void;
   callNextCustomer: () => void;
@@ -51,6 +64,7 @@ interface GameStore extends PlayerHudState {
   buyUpgrade: (slug: string) => { ok: boolean; message: string };
   hireEmployee: (role: EmployeeRole) => { ok: boolean; message: string };
   trainEmployee: (employeeId: string) => { ok: boolean; message: string };
+  giveBonusEmployee: (employeeId: string) => { ok: boolean; message: string };
   fireEmployee: (employeeId: string) => void;
   openBranch: (branchId: string) => { ok: boolean; message: string };
   claimMission: (missionId: string) => void;
@@ -58,6 +72,7 @@ interface GameStore extends PlayerHudState {
 }
 
 const TIME_ORDER: TimeOfDay[] = ['morning', 'afternoon', 'evening', 'night'];
+const WEATHER_ORDER: WeatherType[] = ['sunny', 'rain', 'hot'];
 
 const INITIAL_MISSIONS: MissionItem[] = [
   { id: 'daily-10-cust', title: 'Layani 10 Pelanggan', progress: 0, target: 10, rewardCash: 150000, rewardXp: 100, claimed: false },
@@ -81,6 +96,12 @@ export const useGameStore = create<GameStore>()(
       inGameDay: 1,
       timeOfDay: 'morning',
       activeBranchId: 'bekasi-hq',
+      weather: 'sunny',
+      priceMultiplier: 1.0,
+      promoActive: false,
+      utilityBillPerDay: 25000,
+      reviews: [],
+      dailyHistory: [],
       queue: [],
       activeCustomer: null,
       isMinigameOpen: false,
@@ -95,6 +116,13 @@ export const useGameStore = create<GameStore>()(
 
       setHud: (hud) => set((state) => ({ ...state, ...hud })),
       toggleSound: () => set((state) => ({ soundEnabled: !state.soundEnabled })),
+      setPriceMultiplier: (val) => set({ priceMultiplier: Math.max(0.8, Math.min(1.3, Number(val.toFixed(2)))) }),
+      togglePromo: () => set((state) => ({ promoActive: !state.promoActive })),
+      cycleWeather: () =>
+        set((state) => {
+          const next = WEATHER_ORDER[(WEATHER_ORDER.indexOf(state.weather ?? 'sunny') + 1) % WEATHER_ORDER.length];
+          return { weather: next };
+        }),
 
       advanceTime: () => {
         const state = get();
@@ -104,7 +132,6 @@ export const useGameStore = create<GameStore>()(
           return `Waktu berlanjut ke ${TIME_ORDER[idx + 1] === 'afternoon' ? 'Siang' : TIME_ORDER[idx + 1] === 'evening' ? 'Sore' : 'Malam'}.`;
         }
 
-        // Ganti hari: hitung pemasukan pasif karyawan & cabang, lalu kurangi gaji + sewa
         const empIncome = state.employees.reduce((s, e) => s + e.passiveIncomePerDay, 0);
         const empSalary = state.employees.reduce((s, e) => s + e.salaryPerDay, 0);
         const branchIncome = state.ownedBranches.reduce((s, id) => {
@@ -115,11 +142,13 @@ export const useGameStore = create<GameStore>()(
           const b = BRANCHES_CATALOG.find((x) => x.id === id);
           return s + (b ? b.rentPerDay : 0);
         }, 0);
+        const utilityCost = (state.utilityBillPerDay ?? 25000) * Math.max(1, state.ownedBranches.length);
 
         const totalIncome = empIncome + branchIncome;
-        const totalExpense = empSalary + branchRent;
+        const totalExpense = empSalary + branchRent + utilityCost;
         const net = totalIncome - totalExpense;
         const nextDay = state.inGameDay + 1;
+        const nextWeather = WEATHER_ORDER[nextDay % WEATHER_ORDER.length];
 
         const newTxs: TransactionRecord[] = [];
         if (totalIncome > 0) {
@@ -138,18 +167,44 @@ export const useGameStore = create<GameStore>()(
             txType: 'expense',
             category: 'operational',
             amount: totalExpense,
-            description: `Sewa & Gaji Operasional (Hari ${state.inGameDay})`,
+            description: `Sewa, Listrik/Air & Gaji (Hari ${state.inGameDay})`,
             timeLabel: `Hari ${state.inGameDay}`,
           });
         }
 
+        const prevHist = state.dailyHistory ?? [];
+        const todayEntry = prevHist.find((h) => h.day === state.inGameDay);
+        const updatedHist = todayEntry
+          ? prevHist.map((h) =>
+              h.day === state.inGameDay
+                ? {
+                    ...h,
+                    revenue: h.revenue + totalIncome,
+                    expense: h.expense + totalExpense,
+                    net: h.revenue + totalIncome - (h.expense + totalExpense),
+                  }
+                : h
+            )
+          : [
+              ...prevHist,
+              {
+                day: state.inGameDay,
+                revenue: state.dailyRevenue + totalIncome,
+                expense: state.dailyExpense + totalExpense,
+                customers: 0,
+                net: state.dailyRevenue + totalIncome - (state.dailyExpense + totalExpense),
+              },
+            ];
+
         set({
           timeOfDay: 'morning',
           inGameDay: nextDay,
+          weather: nextWeather,
           balance: Math.max(0, state.balance + net),
           dailyRevenue: 0,
           dailyExpense: 0,
-          transactions: [...newTxs, ...state.transactions].slice(0, 40),
+          dailyHistory: updatedHist.slice(-30),
+          transactions: [...newTxs, ...state.transactions].slice(0, 60),
         });
 
         return `Hari ${nextDay} dimulai! Net operasional kemarin: ${net >= 0 ? '+' : ''}Rp${net.toLocaleString('id-ID')}`;
@@ -182,14 +237,54 @@ export const useGameStore = create<GameStore>()(
           const newGood = state.goodRatingsCount + (isGood ? 1 : 0);
           const newBalance = state.balance + amountPaid;
 
+          const starRating =
+            score >= 92 ? 5 : score >= 80 ? 4 : score >= 65 ? 3 : score >= 50 ? 2 : 1;
+
+          const pKey = state.activeCustomer?.personality ?? 'ramah';
+          const pTpl = CUSTOMER_PERSONALITIES.find((p) => p.key === pKey) ?? CUSTOMER_PERSONALITIES[0];
+
+          const newReview: CustomerReview = {
+            id: crypto.randomUUID(),
+            customerName,
+            serviceName,
+            rating: starRating,
+            comment: starRating >= 4 ? pTpl.reviewGood : pTpl.reviewBad,
+            timeLabel: `Hari ${state.inGameDay}`,
+            personalityLabel: pTpl.label,
+          };
+
           const newTx: TransactionRecord = {
             id: crypto.randomUUID(),
             txType: 'income',
             category: 'haircut',
             amount: amountPaid,
-            description: `${serviceName} — ${customerName} (Skor ${score})`,
+            description: `${serviceName} — ${customerName} (${starRating}★, Skor ${score})`,
             timeLabel: `Hari ${state.inGameDay}`,
           };
+
+          const prevHist = state.dailyHistory ?? [];
+          const hasToday = prevHist.some((h) => h.day === state.inGameDay);
+          const updatedHist = hasToday
+            ? prevHist.map((h) =>
+                h.day === state.inGameDay
+                  ? {
+                      ...h,
+                      revenue: h.revenue + amountPaid,
+                      customers: h.customers + 1,
+                      net: h.revenue + amountPaid - h.expense,
+                    }
+                  : h
+              )
+            : [
+                ...prevHist,
+                {
+                  day: state.inGameDay,
+                  revenue: amountPaid,
+                  expense: state.dailyExpense,
+                  customers: 1,
+                  net: amountPaid - state.dailyExpense,
+                },
+              ];
 
           const updatedMissions = state.missions.map((m) => {
             if (m.claimed) return m;
@@ -217,14 +312,16 @@ export const useGameStore = create<GameStore>()(
             balance: newBalance + bonusCash,
             dailyRevenue: newDailyRev,
             xp: state.xp + xpEarned,
-            reputation: state.reputation + repAdded,
+            reputation: Math.max(0, state.reputation + repAdded),
             level: newLevel,
             customersServed: newServed,
             goodRatingsCount: newGood,
             bestScore: Math.max(state.bestScore, score),
             activeCustomer: null,
             isMinigameOpen: false,
-            transactions: [newTx, ...state.transactions].slice(0, 40),
+            reviews: [newReview, ...(state.reviews ?? [])].slice(0, 30),
+            dailyHistory: updatedHist.slice(-30),
+            transactions: [newTx, ...state.transactions].slice(0, 60),
             missions: updatedMissions,
             achievements: updatedAchievements,
           };
@@ -258,7 +355,7 @@ export const useGameStore = create<GameStore>()(
           dailyExpense: state.dailyExpense + item.cost,
           reputation: state.reputation + item.reputationBonus,
           installedUpgrades: [...state.installedUpgrades, slug],
-          transactions: [newTx, ...state.transactions].slice(0, 40),
+          transactions: [newTx, ...state.transactions].slice(0, 60),
         });
 
         return { ok: true, message: `${item.name} berhasil dipasang! (+${item.reputationBonus} Reputasi)` };
@@ -322,7 +419,7 @@ export const useGameStore = create<GameStore>()(
           employees: newEmployees,
           achievements: updatedAchievements,
           missions: updatedMissions,
-          transactions: [newTx, ...state.transactions].slice(0, 40),
+          transactions: [newTx, ...state.transactions].slice(0, 60),
         });
 
         return { ok: true, message: `${name} (${tpl.roleLabel}) resmi bergabung!` };
@@ -358,10 +455,44 @@ export const useGameStore = create<GameStore>()(
                 }
               : e
           ),
-          transactions: [newTx, ...state.transactions].slice(0, 40),
+          transactions: [newTx, ...state.transactions].slice(0, 60),
         });
 
         return { ok: true, message: `${emp.name} selesai training! Omzet pasif naik +15%.` };
+      },
+
+      giveBonusEmployee: (employeeId) => {
+        const state = get();
+        const bonus = 150000;
+        const emp = state.employees.find((e) => e.id === employeeId);
+        if (!emp) return { ok: false, message: 'Karyawan tidak ditemukan.' };
+        if (state.balance < bonus) return { ok: false, message: 'Saldo kurang (butuh Rp150.000).' };
+
+        const newTx: TransactionRecord = {
+          id: crypto.randomUUID(),
+          txType: 'expense',
+          category: 'bonus',
+          amount: bonus,
+          description: `Bonus Karyawan: ${emp.name}`,
+          timeLabel: `Hari ${state.inGameDay}`,
+        };
+
+        set({
+          balance: state.balance - bonus,
+          dailyExpense: state.dailyExpense + bonus,
+          employees: state.employees.map((e) =>
+            e.id === employeeId
+              ? {
+                  ...e,
+                  satisfaction: Math.min(100, e.satisfaction + 12),
+                  speed: Math.min(100, e.speed + 3),
+                }
+              : e
+          ),
+          transactions: [newTx, ...state.transactions].slice(0, 60),
+        });
+
+        return { ok: true, message: `Bonus Rp150.000 diberikan ke ${emp.name}! Kepuasan +12%.` };
       },
 
       fireEmployee: (employeeId) =>
@@ -406,7 +537,7 @@ export const useGameStore = create<GameStore>()(
           reputation: state.reputation + 20,
           ownedBranches: newBranches,
           achievements: updatedAchievements,
-          transactions: [newTx, ...state.transactions].slice(0, 40),
+          transactions: [newTx, ...state.transactions].slice(0, 60),
         });
 
         return { ok: true, message: `Selamat! Cabang ${branch.name} resmi dibuka (+20 Reputasi).` };
@@ -434,7 +565,7 @@ export const useGameStore = create<GameStore>()(
             missions: state.missions.map((x) =>
               x.id === missionId ? { ...x, claimed: true } : x
             ),
-            transactions: [newTx, ...state.transactions].slice(0, 40),
+            transactions: [newTx, ...state.transactions].slice(0, 60),
           };
         }),
 
@@ -450,6 +581,11 @@ export const useGameStore = create<GameStore>()(
           goodRatingsCount: 0,
           inGameDay: 1,
           timeOfDay: 'morning',
+          weather: 'sunny',
+          priceMultiplier: 1.0,
+          promoActive: false,
+          reviews: [],
+          dailyHistory: [],
           queue: [],
           activeCustomer: null,
           isMinigameOpen: false,
@@ -476,6 +612,11 @@ export const useGameStore = create<GameStore>()(
         goodRatingsCount: state.goodRatingsCount,
         inGameDay: state.inGameDay,
         timeOfDay: state.timeOfDay,
+        weather: state.weather,
+        priceMultiplier: state.priceMultiplier,
+        promoActive: state.promoActive,
+        reviews: state.reviews,
+        dailyHistory: state.dailyHistory,
         installedUpgrades: state.installedUpgrades,
         employees: state.employees,
         ownedBranches: state.ownedBranches,

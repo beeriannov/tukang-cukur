@@ -22,13 +22,20 @@ import {
   RotateCcw,
   Brush,
   Camera,
+  Sun,
+  CloudRain,
+  Flame,
+  TrendingUp,
+  Gift,
+  MessageSquare,
 } from 'lucide-react';
 import { useGameStore } from '@/store/useGameStore';
 import HaircutMinigame from '@/components/game/HaircutMinigame';
 import type { GraphicsQuality } from '@/components/game/BarbershopScene';
-import { CAREER_TITLES, CustomerNPC, TIME_LABELS } from '@/types/game';
+import { CAREER_TITLES, CustomerNPC, TIME_LABELS, WEATHER_LABELS } from '@/types/game';
 import {
   BRANCHES_CATALOG,
+  CUSTOMER_PERSONALITIES,
   EMPLOYEE_ROLES_CATALOG,
   NPC_NAMES,
   NPC_SHIRT_COLORS,
@@ -39,6 +46,7 @@ import {
 const BarbershopScene = dynamic(() => import('@/components/game/BarbershopScene'), { ssr: false });
 
 type ActiveTab = 'studio' | 'missions' | 'upgrades' | 'employees' | 'branches' | 'finance' | 'career';
+type ReportRange = 'daily' | 'weekly' | 'monthly';
 
 let sweepAudioCtx: AudioContext | null = null;
 function playSweepSound() {
@@ -83,6 +91,12 @@ export default function GamePage() {
     customersServed,
     inGameDay,
     timeOfDay,
+    weather,
+    priceMultiplier,
+    promoActive,
+    utilityBillPerDay,
+    reviews,
+    dailyHistory,
     queue,
     activeCustomer,
     isMinigameOpen,
@@ -100,16 +114,21 @@ export default function GamePage() {
     buyUpgrade,
     hireEmployee,
     trainEmployee,
+    giveBonusEmployee,
     fireEmployee,
     openBranch,
     claimMission,
     advanceTime,
     toggleSound,
+    setPriceMultiplier,
+    togglePromo,
+    cycleWeather,
     resetLocalProgress,
   } = useGameStore();
 
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('studio');
+  const [reportRange, setReportRange] = useState<ReportRange>('daily');
   const [autoQueue, setAutoQueue] = useState(true);
   const [lastFeedback, setLastFeedback] = useState('');
   const [cutToolIndex, setCutToolIndex] = useState(0);
@@ -124,22 +143,42 @@ export default function GamePage() {
     setMounted(true);
   }, []);
 
+  const safeReviews = reviews ?? [];
+  const safeHistory = dailyHistory ?? [];
+  const safeWeather = weather ?? 'sunny';
+  const safePriceMult = priceMultiplier ?? 1.0;
+
+  const avgRating =
+    safeReviews.length > 0
+      ? (safeReviews.reduce((s, r) => s + r.rating, 0) / safeReviews.length).toFixed(1)
+      : '—';
+
   const createRandomCustomer = (): CustomerNPC => {
     const unlockedServices = SERVICES_CATALOG.filter((s) => s.requiredLevel <= level);
     const svc = unlockedServices[Math.floor(Math.random() * unlockedServices.length)];
     const name = NPC_NAMES[Math.floor(Math.random() * NPC_NAMES.length)];
     const shirtColor = NPC_SHIRT_COLORS[Math.floor(Math.random() * NPC_SHIRT_COLORS.length)];
+    const personality =
+      CUSTOMER_PERSONALITIES[Math.floor(Math.random() * CUSTOMER_PERSONALITIES.length)];
+    const promoDiscount = promoActive ? 0.85 : 1.0;
+    const effectivePrice = Math.round(svc.price * safePriceMult * promoDiscount);
+
     return {
       id: crypto.randomUUID(),
       name,
-      category: reputation >= 30 && Math.random() > 0.7 ? 'vip' : 'regular',
+      category: reputation >= 30 && Math.random() > 0.7 ? 'vip' : personality.category,
       serviceSlug: svc.slug,
       serviceName: svc.name,
-      price: svc.price,
+      price: effectivePrice,
       difficulty: svc.difficulty,
-      patience: 100,
+      patience: personality.patienceBase,
       shirtColor,
       state: 'waiting',
+      age: 18 + Math.floor(Math.random() * 28),
+      personality: personality.key,
+      personalityLabel: personality.label,
+      quote: personality.quote(svc.name),
+      budget: Math.round(effectivePrice * (1.05 + Math.random() * 0.35)),
     };
   };
 
@@ -149,10 +188,10 @@ export default function GamePage() {
       if (useGameStore.getState().queue.length < 4) {
         spawnCustomer(createRandomCustomer());
       }
-    }, 9000);
+    }, promoActive ? 6000 : 9000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, autoQueue, level, reputation]);
+  }, [mounted, autoQueue, level, reputation, promoActive, safePriceMult]);
 
   const handleCallNext = () => {
     setCutStageProgress([0, 0, 0]);
@@ -163,7 +202,6 @@ export default function GamePage() {
   const handleCutBurst = (stageIdx: number, score: number) => {
     setCutBurstKey((k) => k + 1);
     const slug = activeCustomer?.serviceSlug ?? '';
-    // Only pile up hair clippings on actual cutting services (NOT hair-wash / styling / coloring!)
     if (slug !== 'hair-wash' && slug !== 'hair-styling' && slug !== 'hair-coloring') {
       setHairPileCount((c) => Math.min(80, c + 12));
     }
@@ -184,15 +222,17 @@ export default function GamePage() {
 
   const handleMinigameComplete = (score: number) => {
     if (!activeCustomer) return;
+    const pTpl = CUSTOMER_PERSONALITIES.find((p) => p.key === activeCustomer.personality);
+    const tipMult = pTpl?.tipMultiplier ?? 1.0;
     const tip =
       score >= 90
-        ? Math.round(activeCustomer.price * 0.25)
+        ? Math.round(activeCustomer.price * 0.25 * tipMult)
         : score >= 75
-        ? Math.round(activeCustomer.price * 0.1)
+        ? Math.round(activeCustomer.price * 0.1 * tipMult)
         : 0;
     const totalPaid = activeCustomer.price + tip;
     const xpEarned = Math.max(12, Math.round(25 * (0.5 + score / 100)));
-    const repAdded = score >= 80 ? 3 : 1;
+    const repAdded = score >= 80 ? 3 : score >= 60 ? 1 : -1;
     const newLevel = Math.min(10, 1 + Math.floor((xp + xpEarned) / 500));
 
     finishCustomer(
@@ -223,12 +263,31 @@ export default function GamePage() {
   const xpProgressPct = ((xp % 500) / 500) * 100;
   const careerTitle = CAREER_TITLES[level] ?? 'Beginner Barber';
   const claimableMissionsCount = missions.filter((m) => !m.claimed && m.progress >= m.target).length;
+  const utilityTotal = (utilityBillPerDay ?? 25000) * Math.max(1, ownedBranches.length);
   const passiveDailyNet =
     employees.reduce((s, e) => s + e.passiveIncomePerDay - e.salaryPerDay, 0) +
     ownedBranches.reduce((s, id) => {
       const b = BRANCHES_CATALOG.find((x) => x.id === id);
       return s + (b ? b.dailyRevenueBase - b.rentPerDay : 0);
-    }, 0);
+    }, 0) -
+    utilityTotal;
+
+  // Report aggregation for Business Dashboard
+  const filteredHistory =
+    reportRange === 'daily'
+      ? safeHistory.slice(-1)
+      : reportRange === 'weekly'
+      ? safeHistory.slice(-7)
+      : safeHistory.slice(-30);
+  const reportRev =
+    filteredHistory.reduce((s, h) => s + h.revenue, 0) || dailyRevenue;
+  const reportExp = filteredHistory.reduce((s, h) => s + h.expense, 0);
+  const reportNet = reportRev - reportExp;
+  const reportCust = filteredHistory.reduce((s, h) => s + h.customers, 0);
+
+  const chartPoints = safeHistory.slice(-10);
+  const maxChartVal = Math.max(100000, ...chartPoints.map((p) => p.revenue));
+  const WeatherIcon = safeWeather === 'rain' ? CloudRain : safeWeather === 'hot' ? Flame : Sun;
 
   return (
     <main className="min-h-screen bg-slate-950 text-white px-3 pt-3 pb-6 sm:px-5 sm:pt-4">
@@ -256,8 +315,10 @@ export default function GamePage() {
           <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 flex items-center gap-2.5">
             <Star className="text-sky-400 shrink-0" size={17} />
             <div className="min-w-0">
-              <p className="text-[10px] text-slate-400 leading-none mb-0.5">Reputasi / Tim</p>
-              <p className="font-bold text-xs sm:text-sm">{reputation} · {employees.length} Staf</p>
+              <p className="text-[10px] text-slate-400 leading-none mb-0.5">Rating / Reputasi</p>
+              <p className="font-bold text-xs sm:text-sm truncate">
+                {avgRating}★ · Rep {reputation}
+              </p>
             </div>
           </div>
 
@@ -265,11 +326,20 @@ export default function GamePage() {
             <div className="flex items-center gap-2 min-w-0">
               <Clock className="text-amber-300 shrink-0" size={16} />
               <div className="min-w-0">
-                <p className="text-[10px] text-slate-400 leading-none mb-0.5">Hari {inGameDay} · {TIME_LABELS[timeOfDay]}</p>
+                <p className="text-[10px] text-slate-400 leading-none mb-0.5 truncate">
+                  Hari {inGameDay} · {TIME_LABELS[timeOfDay]} · {WEATHER_LABELS[safeWeather]}
+                </p>
                 <p className="font-bold text-xs truncate">Rp{dailyRevenue.toLocaleString('id-ID')}</p>
               </div>
             </div>
             <div className="flex gap-1 shrink-0">
+              <button
+                onClick={cycleWeather}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300"
+                title="Ubah Cuaca"
+              >
+                <WeatherIcon size={13} />
+              </button>
               <button
                 onClick={() => setLastFeedback(advanceTime())}
                 className="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold"
@@ -295,7 +365,7 @@ export default function GamePage() {
             { id: 'employees', label: `Karyawan (${employees.length})`, icon: UserPlus },
             { id: 'branches', label: `Cabang (${ownedBranches.length}/${BRANCHES_CATALOG.length})`, icon: Building2 },
             { id: 'career', label: 'Karier', icon: Trophy },
-            { id: 'finance', label: 'Kas', icon: ReceiptText },
+            { id: 'finance', label: 'Bisnis & Kas', icon: ReceiptText },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -323,6 +393,7 @@ export default function GamePage() {
               installedUpgrades={installedUpgrades}
               employees={employees}
               timeOfDay={timeOfDay}
+              weather={safeWeather}
               isCutting={isMinigameOpen && !!activeCustomer}
               cutToolIndex={cutToolIndex}
               cutBurstKey={cutBurstKey}
@@ -332,6 +403,7 @@ export default function GamePage() {
               quality={quality}
               cameraView={cameraView}
             />
+
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-slate-900 border border-slate-800 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -384,6 +456,38 @@ export default function GamePage() {
               </div>
               {lastFeedback && <p className="text-xs sm:text-sm text-emerald-400 font-medium">{lastFeedback}</p>}
             </div>
+
+            {queue.length > 0 && (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {queue.slice(0, 4).map((npc) => (
+                  <div
+                    key={npc.id}
+                    className="rounded-xl bg-slate-900 border border-slate-800 p-3 flex flex-col gap-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-xs truncate">
+                        {npc.name}{npc.age ? `, ${npc.age}th` : ''}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-semibold">
+                        {npc.personalityLabel ?? npc.category}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-amber-300 font-semibold">
+                      {npc.serviceName} · Rp{npc.price.toLocaleString('id-ID')}
+                    </p>
+                    {npc.quote && (
+                      <p className="text-[10px] text-slate-400 italic line-clamp-2">&ldquo;{npc.quote}&rdquo;</p>
+                    )}
+                    <div className="h-1 w-full bg-slate-800 rounded-full mt-1 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-400"
+                        style={{ width: `${Math.min(100, npc.patience)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -478,12 +582,12 @@ export default function GamePage() {
         {activeTab === 'employees' && (
           <div className="space-y-4">
             <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
                 <h3 className="font-bold text-base flex items-center gap-2">
                   <Users size={18} className="text-amber-400" /> Tim Saat Ini ({employees.length}/6)
                 </h3>
                 <span className="text-xs text-emerald-400 font-semibold">
-                  Net Pasif/Hari: {passiveDailyNet >= 0 ? '+' : ''}Rp{passiveDailyNet.toLocaleString('id-ID')}
+                  Net Pasif/Hari (termasuk Listrik/Air): {passiveDailyNet >= 0 ? '+' : ''}Rp{passiveDailyNet.toLocaleString('id-ID')}
                 </span>
               </div>
               {employees.length === 0 ? (
@@ -495,7 +599,7 @@ export default function GamePage() {
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="font-bold text-sm">{emp.name}</p>
-                          <p className="text-xs text-amber-300">{emp.roleLabel} · Skill {emp.skill}</p>
+                          <p className="text-xs text-amber-300">{emp.roleLabel} · Skill {emp.skill} · Speed {emp.speed}</p>
                         </div>
                         <span className="text-xs text-emerald-400 font-semibold">
                           +Rp{emp.passiveIncomePerDay.toLocaleString('id-ID')}/hr
@@ -509,13 +613,19 @@ export default function GamePage() {
                           onClick={() => setLastFeedback(trainEmployee(emp.id).message)}
                           className="flex-1 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-xs font-semibold"
                         >
-                          Training (Rp350rb)
+                          Training (350rb)
+                        </button>
+                        <button
+                          onClick={() => setLastFeedback(giveBonusEmployee(emp.id).message)}
+                          className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold"
+                        >
+                          <Gift size={12} /> Bonus
                         </button>
                         <button
                           onClick={() => fireEmployee(emp.id)}
-                          className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold"
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold"
                         >
-                          Berhentikan
+                          PHK
                         </button>
                       </div>
                     </div>
@@ -618,7 +728,9 @@ export default function GamePage() {
               <div>
                 <p className="text-xs text-slate-400">Posisi Saat Ini ({characterName})</p>
                 <h3 className="text-xl font-black text-amber-400">Lv.{level} · {careerTitle}</h3>
-                <p className="text-xs text-slate-400 mt-1">Total pelanggan dilayani: {customersServed} · Cabang dimiliki: {ownedBranches.length}</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Total pelanggan: {customersServed} · Rating rata-rata: {avgRating}★ · Cabang: {ownedBranches.length}
+                </p>
               </div>
               <button
                 onClick={resetLocalProgress}
@@ -653,32 +765,157 @@ export default function GamePage() {
         )}
 
         {activeTab === 'finance' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-            <h3 className="font-bold mb-3">Riwayat Kas Terbaru</h3>
-            {transactions.length === 0 ? (
-              <p className="text-sm text-slate-400">Belum ada transaksi tercatat. Layani pelanggan pertamamu!</p>
-            ) : (
-              <div className="space-y-2">
-                {transactions.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between py-2 border-b border-slate-800 last:border-0 text-sm"
-                  >
-                    <div>
-                      <p className="font-medium">{tx.description}</p>
-                      <p className="text-[11px] text-slate-400">{tx.timeLabel} · {tx.category}</p>
-                    </div>
-                    <span
-                      className={`font-bold ${
-                        tx.txType === 'income' ? 'text-emerald-400' : 'text-rose-400'
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-base flex items-center gap-2">
+                  <TrendingUp size={18} className="text-sky-400" /> Laporan Bisnis
+                </h3>
+                <div className="flex gap-1.5">
+                  {(['daily', 'weekly', 'monthly'] as ReportRange[]).map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => setReportRange(r)}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold ${
+                        reportRange === r ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300'
                       }`}
                     >
-                      {tx.txType === 'income' ? '+' : '-'}Rp{tx.amount.toLocaleString('id-ID')}
-                    </span>
-                  </div>
-                ))}
+                      {r === 'daily' ? 'Harian' : r === 'weekly' ? 'Mingguan' : 'Bulanan'}
+                    </button>
+                  ))}
+                </div>
               </div>
-            )}
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+                  <p className="text-[10px] text-slate-400">Pendapatan</p>
+                  <p className="font-bold text-sm text-emerald-400">Rp{reportRev.toLocaleString('id-ID')}</p>
+                </div>
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+                  <p className="text-[10px] text-slate-400">Pengeluaran</p>
+                  <p className="font-bold text-sm text-rose-400">Rp{reportExp.toLocaleString('id-ID')}</p>
+                </div>
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+                  <p className="text-[10px] text-slate-400">Laba Bersih</p>
+                  <p className={`font-bold text-sm ${reportNet >= 0 ? 'text-amber-300' : 'text-rose-400'}`}>
+                    {reportNet >= 0 ? '+' : ''}Rp{reportNet.toLocaleString('id-ID')}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+                  <p className="text-[10px] text-slate-400">Rating Toko / Pelanggan</p>
+                  <p className="font-bold text-sm text-sky-300">{avgRating}★ · {reportCust} org</p>
+                </div>
+              </div>
+
+              {/* Simple SVG trend chart */}
+              {chartPoints.length > 0 && (
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+                  <p className="text-[11px] text-slate-400 mb-2">Grafik Pendapatan ({chartPoints.length} Hari Terakhir)</p>
+                  <div className="flex items-end gap-2 h-24">
+                    {chartPoints.map((pt) => {
+                      const pct = Math.max(8, Math.round((pt.revenue / maxChartVal) * 100));
+                      return (
+                        <div key={pt.day} className="flex-1 flex flex-col items-center gap-1">
+                          <div
+                            className="w-full rounded-t bg-sky-400/80 hover:bg-amber-400 transition-all"
+                            style={{ height: `${pct}%` }}
+                            title={`Hari ${pt.day}: Rp${pt.revenue.toLocaleString('id-ID')}`}
+                          />
+                          <span className="text-[9px] text-slate-500">H{pt.day}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Pricing & Promo Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-300">Tarif Layanan:</span>
+                  <button
+                    onClick={() => setPriceMultiplier(safePriceMult - 0.1)}
+                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold"
+                  >
+                    -10%
+                  </button>
+                  <span className="text-xs font-bold text-amber-300 w-12 text-center">
+                    {Math.round(safePriceMult * 100)}%
+                  </span>
+                  <button
+                    onClick={() => setPriceMultiplier(safePriceMult + 0.1)}
+                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold"
+                  >
+                    +10%
+                  </button>
+                </div>
+                <button
+                  onClick={togglePromo}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                    promoActive
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                      : 'bg-slate-800 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  Promo Diskon 15%: {promoActive ? 'AKTIF' : 'OFF'}
+                </button>
+                <span className="text-[11px] text-slate-400">
+                  Tagihan Listrik/Air: Rp{utilityTotal.toLocaleString('id-ID')}/hari
+                </span>
+              </div>
+            </div>
+
+            {/* Customer Reviews */}
+            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+              <h3 className="font-bold mb-3 flex items-center gap-2">
+                <MessageSquare size={17} className="text-amber-400" /> Ulasan Pelanggan ({safeReviews.length})
+              </h3>
+              {safeReviews.length === 0 ? (
+                <p className="text-sm text-slate-400">Belum ada ulasan. Layani pelanggan untuk mulai membangun reputasi!</p>
+              ) : (
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  {safeReviews.slice(0, 8).map((rv) => (
+                    <div key={rv.id} className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs">{rv.customerName} ({rv.personalityLabel})</span>
+                        <span className="text-xs text-amber-400">{'★'.repeat(rv.rating)}{'☆'.repeat(5 - rv.rating)}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-300">&ldquo;{rv.comment}&rdquo;</p>
+                      <p className="text-[10px] text-slate-500">{rv.serviceName} · {rv.timeLabel}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Transaction Ledger */}
+            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+              <h3 className="font-bold mb-3">Riwayat Kas Terbaru</h3>
+              {transactions.length === 0 ? (
+                <p className="text-sm text-slate-400">Belum ada transaksi tercatat. Layani pelanggan pertamamu!</p>
+              ) : (
+                <div className="space-y-2">
+                  {transactions.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="flex items-center justify-between py-2 border-b border-slate-800 last:border-0 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium">{tx.description}</p>
+                        <p className="text-[11px] text-slate-400">{tx.timeLabel} · {tx.category}</p>
+                      </div>
+                      <span
+                        className={`font-bold ${
+                          tx.txType === 'income' ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {tx.txType === 'income' ? '+' : '-'}Rp{tx.amount.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

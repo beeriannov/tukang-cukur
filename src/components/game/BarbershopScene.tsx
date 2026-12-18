@@ -6,7 +6,7 @@ import { OrbitControls, ContactShadows, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { ComponentRef } from 'react';
 import type { Group, InstancedMesh, Mesh } from 'three';
-import { CustomerNPC, HiredEmployee, TimeOfDay } from '@/types/game';
+import { CustomerNPC, HiredEmployee, TimeOfDay, WeatherType } from '@/types/game';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -24,6 +24,7 @@ interface BarbershopSceneProps {
   hairPileCount?: number;
   quality?: GraphicsQuality;
   cameraView?: 'mirror' | 'side';
+  weather?: WeatherType;
 }
 
 // ============================================================
@@ -1027,6 +1028,47 @@ function PottedPlant({ position }: { position: [number, number, number] }) {
   );
 }
 
+
+function RainEffect({ active }: { active: boolean }) {
+  const ref = useRef<InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const drops = useMemo(
+    () =>
+      Array.from({ length: 70 }, () => ({
+        x: (Math.random() - 0.5) * 10,
+        y: Math.random() * 5,
+        z: 2.2 + Math.random() * 2.2,
+        speed: 4.5 + Math.random() * 2.5,
+      })),
+    []
+  );
+
+  useFrame((_, rawDelta) => {
+    if (!ref.current) return;
+    const dt = Math.min(rawDelta, 0.05);
+    drops.forEach((d, i) => {
+      if (!active) {
+        dummy.scale.set(0, 0, 0);
+      } else {
+        d.y -= d.speed * dt;
+        if (d.y < 0) d.y = 4.8;
+        dummy.position.set(d.x, d.y, d.z);
+        dummy.scale.set(0.014, 0.24, 0.014);
+      }
+      dummy.updateMatrix();
+      ref.current!.setMatrixAt(i, dummy.matrix);
+    });
+    ref.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, 70]}>
+      <boxGeometry args={[1, 1, 1]} />
+      <meshStandardMaterial color="#bae6fd" transparent opacity={0.45} />
+    </instancedMesh>
+  );
+}
+
 // ============================================================
 // 7. MAIN SCENE
 // ============================================================
@@ -1044,6 +1086,7 @@ export default function BarbershopScene({
   hairPileCount = 0,
   quality = 'high',
   cameraView = 'mirror',
+  weather = 'sunny',
 }: BarbershopSceneProps) {
   const woodTex = useWoodTexture();
   const wallTex = useWallSlatTexture();
@@ -1085,7 +1128,8 @@ export default function BarbershopScene({
       : 'hair';
 
   const isLampOn = timeOfDay === 'evening' || timeOfDay === 'night' || hasLedMirror;
-  const ambientIntensity =
+  const weatherBoost = weather === 'rain' ? -0.14 : weather === 'hot' ? 0.1 : 0;
+  const ambientIntensity = weatherBoost +
     timeOfDay === 'morning' ? 0.68 : timeOfDay === 'afternoon' ? 0.8 : timeOfDay === 'evening' ? 0.52 : 0.36;
   const lightColor =
     timeOfDay === 'morning' ? '#fef3c7' : timeOfDay === 'afternoon' ? '#ffffff' : timeOfDay === 'evening' ? '#fdba74' : '#bfdbfe';
@@ -1316,6 +1360,7 @@ export default function BarbershopScene({
           />
         )}
 
+        <RainEffect active={weather === 'rain'} />
         <BarberPole position={[4.25, 0, -3.35]} />
         <PottedPlant position={[-4.2, 0, -3.15]} />
 
