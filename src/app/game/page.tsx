@@ -34,6 +34,7 @@ import { useGameStore } from '@/store/useGameStore';
 import HaircutMinigame from '@/components/game/HaircutMinigame';
 import StoryDialogueOverlay from '@/components/game/StoryDialogueOverlay';
 import { buildOpeningScene, getPostCutReaction, LiveReaction, STORY_EVENTS } from '@/lib/storyData';
+import { generateCharacterAppearance, generateCustomerBackstory } from '@/lib/characterFactory';
 import { DEFAULT_AUDIO_SETTINGS, storyAudioManager } from '@/lib/audioManager';
 import type { GraphicsQuality } from '@/components/game/BarbershopScene';
 import { CAREER_TITLES, CustomerNPC, StoryChoice, StoryScene, TIME_LABELS, WEATHER_LABELS } from '@/types/game';
@@ -119,6 +120,8 @@ export default function GamePage() {
     setAudioSettings,
     markOpeningComplete,
     markStoryEventSeen,
+    customerMemories,
+    recordCustomerVisit,
     applyStoryEffect,
     spawnCustomer,
     callNextCustomer,
@@ -232,6 +235,10 @@ export default function GamePage() {
       personalityLabel: personality.label,
       quote: personality.quote(svc.name),
       budget: Math.round(effectivePrice * (1.05 + Math.random() * 0.35)),
+      appearance: generateCharacterAppearance(name),
+      isReturning: !!(customerMemories?.[name]?.visits),
+      visitCount: (customerMemories?.[name]?.visits ?? 0) + 1,
+      backstory: generateCustomerBackstory(personality.key, name),
     };
   };
 
@@ -310,6 +317,7 @@ export default function GamePage() {
     if (retailBonus > 0) {
       applyStoryEffect({ cash: retailBonus, xp: 10 });
     }
+    recordCustomerVisit(activeCustomer.name, activeCustomer.serviceName, score);
     storyAudioManager.playToolSfx('cash', safeAudio.sfxVolume, soundEnabled);
     setLiveReaction(getPostCutReaction(activeCustomer.name, activeCustomer.serviceName, score));
     setLastFeedback(

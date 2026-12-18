@@ -6,7 +6,7 @@ import { OrbitControls, ContactShadows, RoundedBox, MeshReflectorMaterial } from
 import * as THREE from 'three';
 import type { ComponentRef } from 'react';
 import type { Group, InstancedMesh, Mesh } from 'three';
-import { CustomerNPC, HiredEmployee, TimeOfDay, WeatherType } from '@/types/game';
+import { CharacterAppearance, CustomerNPC, HiredEmployee, TimeOfDay, WeatherType } from '@/types/game';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -477,6 +477,7 @@ function RealisticAvatar({
   cutStageProgress = [0, 0, 0],
   lastReaction = 'neutral',
   rotationY = 0,
+  appearance,
 }: {
   position: [number, number, number];
   shirtColor: string;
@@ -495,7 +496,31 @@ function RealisticAvatar({
   cutStageProgress?: [number, number, number];
   lastReaction?: 'neutral' | 'happy' | 'wince';
   rotationY?: number;
+  appearance?: CharacterAppearance;
 }) {
+  const finalSkin = appearance?.skinTone ?? skinColor;
+  const finalHairColor = appearance?.hairColor ?? hairColor;
+  const finalPants = appearance?.pantsColor ?? pantsColor;
+  const finalEyeColor = appearance?.eyeColor ?? '#18181b';
+  const finalHairStyle = appearance?.hairStyle ?? hairStyle;
+  const buildScaleX =
+    appearance?.bodyBuild === 'slim'
+      ? 0.9
+      : appearance?.bodyBuild === 'broad'
+      ? 1.1
+      : appearance?.bodyBuild === 'stocky'
+      ? 1.18
+      : 1.0;
+  const headScaleX =
+    appearance?.headShape === 'round'
+      ? 1.02
+      : appearance?.headShape === 'square'
+      ? 0.98
+      : 0.92;
+  const headScaleY = appearance?.headShape === 'round' ? 1.01 : 1.07;
+  const jawScaleX = appearance?.jawWidth ?? 0.82;
+  const noseScale = appearance?.noseScale ?? 1.0;
+  const accessory = appearance?.accessory ?? 'none';
   const rootRef = useRef<Group>(null);
   const bodyRef = useRef<Group>(null);
   const headRef = useRef<Group>(null);
@@ -585,10 +610,10 @@ function RealisticAvatar({
         {!isSeated ? (
           <>
             <RoundedBox args={[0.15, 0.56, 0.16]} radius={0.05} position={[-0.11, 0.34, 0]} castShadow>
-              <meshStandardMaterial color={pantsColor} roughness={0.82} />
+              <meshStandardMaterial color={finalPants} roughness={0.82} />
             </RoundedBox>
             <RoundedBox args={[0.15, 0.56, 0.16]} radius={0.05} position={[0.11, 0.34, 0]} castShadow>
-              <meshStandardMaterial color={pantsColor} roughness={0.82} />
+              <meshStandardMaterial color={finalPants} roughness={0.82} />
             </RoundedBox>
             <RoundedBox args={[0.16, 0.095, 0.26]} radius={0.04} position={[-0.11, 0.05, 0.04]} castShadow>
               <meshStandardMaterial color="#f1f5f9" roughness={0.45} />
@@ -600,16 +625,16 @@ function RealisticAvatar({
         ) : (
           <>
             <RoundedBox args={[0.15, 0.15, 0.38]} radius={0.05} position={[-0.11, 0.55, 0.16]} castShadow>
-              <meshStandardMaterial color={pantsColor} roughness={0.82} />
+              <meshStandardMaterial color={finalPants} roughness={0.82} />
             </RoundedBox>
             <RoundedBox args={[0.15, 0.15, 0.38]} radius={0.05} position={[0.11, 0.55, 0.16]} castShadow>
-              <meshStandardMaterial color={pantsColor} roughness={0.82} />
+              <meshStandardMaterial color={finalPants} roughness={0.82} />
             </RoundedBox>
             <RoundedBox args={[0.14, 0.36, 0.14]} radius={0.04} position={[-0.11, 0.38, 0.32]} castShadow>
-              <meshStandardMaterial color={pantsColor} roughness={0.82} />
+              <meshStandardMaterial color={finalPants} roughness={0.82} />
             </RoundedBox>
             <RoundedBox args={[0.14, 0.36, 0.14]} radius={0.04} position={[0.11, 0.38, 0.32]} castShadow>
-              <meshStandardMaterial color={pantsColor} roughness={0.82} />
+              <meshStandardMaterial color={finalPants} roughness={0.82} />
             </RoundedBox>
             <RoundedBox args={[0.15, 0.085, 0.24]} radius={0.03} position={[-0.11, 0.17, 0.36]} castShadow>
               <meshStandardMaterial color="#111827" roughness={0.5} />
@@ -620,7 +645,7 @@ function RealisticAvatar({
           </>
         )}
 
-        <mesh position={[0, 0.94, 0]} scale={[1.15, 1, 0.68]} castShadow>
+        <mesh position={[0, 0.94, 0]} scale={[1.15 * buildScaleX, 1, 0.68 * (buildScaleX > 1.08 ? 1.08 : 1)]} castShadow>
           <cylinderGeometry args={[0.23, 0.18, 0.62, 16]} />
           <meshStandardMaterial color={isCaped ? '#1e293b' : shirtColor} roughness={0.68} />
         </mesh>
@@ -634,7 +659,7 @@ function RealisticAvatar({
         </mesh>
         <mesh position={[0, 1.29, 0]} castShadow>
           <cylinderGeometry args={[0.068, 0.082, 0.14, 14]} />
-          <meshStandardMaterial color={skinColor} roughness={0.58} />
+          <meshStandardMaterial color={finalSkin} roughness={0.58} />
         </mesh>
 
         {isBarber && (
@@ -667,10 +692,10 @@ function RealisticAvatar({
           </RoundedBox>
           <group ref={leftElbowRef} position={[0, -0.26, 0]}>
             <RoundedBox args={[0.092, 0.25, 0.092]} radius={0.04} position={[0, -0.11, 0]} castShadow>
-              <meshStandardMaterial color={skinColor} roughness={0.58} />
+              <meshStandardMaterial color={finalSkin} roughness={0.58} />
             </RoundedBox>
             <RoundedBox args={[0.078, 0.085, 0.05]} radius={0.02} position={[0, -0.26, 0.01]}>
-              <meshStandardMaterial color={skinColor} roughness={0.58} />
+              <meshStandardMaterial color={finalSkin} roughness={0.58} />
             </RoundedBox>
           </group>
         </group>
@@ -681,10 +706,10 @@ function RealisticAvatar({
           </RoundedBox>
           <group ref={rightElbowRef} position={[0, -0.26, 0]}>
             <RoundedBox args={[0.092, 0.25, 0.092]} radius={0.04} position={[0, -0.11, 0]} castShadow>
-              <meshStandardMaterial color={skinColor} roughness={0.58} />
+              <meshStandardMaterial color={finalSkin} roughness={0.58} />
             </RoundedBox>
             <RoundedBox args={[0.078, 0.085, 0.05]} radius={0.02} position={[0, -0.26, 0.01]}>
-              <meshStandardMaterial color={skinColor} roughness={0.58} />
+              <meshStandardMaterial color={finalSkin} roughness={0.58} />
             </RoundedBox>
 
             {isBarber && !isPatrolling && (
@@ -742,21 +767,21 @@ function RealisticAvatar({
         </group>
 
         <group ref={headRef} position={[0, 1.53, 0]}>
-          <mesh scale={[0.92, 1.07, 0.98]} castShadow>
+          <mesh scale={[headScaleX, headScaleY, 0.98]} castShadow>
             <sphereGeometry args={[0.195, 24, 22]} />
-            <meshStandardMaterial color={skinColor} roughness={0.52} />
+            <meshStandardMaterial color={finalSkin} roughness={0.52} />
           </mesh>
-          <mesh position={[0, -0.11, 0.045]} scale={[0.82, 0.72, 0.78]} castShadow>
+          <mesh position={[0, -0.11, 0.045]} scale={[jawScaleX, 0.72, 0.78]} castShadow>
             <sphereGeometry args={[0.14, 16, 14]} />
-            <meshStandardMaterial color={skinColor} roughness={0.52} />
+            <meshStandardMaterial color={finalSkin} roughness={0.52} />
           </mesh>
           <mesh position={[-0.18, 0, -0.01]}>
             <sphereGeometry args={[0.04, 10, 10]} />
-            <meshStandardMaterial color={skinColor} roughness={0.55} />
+            <meshStandardMaterial color={finalSkin} roughness={0.55} />
           </mesh>
           <mesh position={[0.18, 0, -0.01]}>
             <sphereGeometry args={[0.04, 10, 10]} />
-            <meshStandardMaterial color={skinColor} roughness={0.55} />
+            <meshStandardMaterial color={finalSkin} roughness={0.55} />
           </mesh>
 
           {[-0.064, 0.064].map((ex, i) => (
@@ -767,7 +792,7 @@ function RealisticAvatar({
               </mesh>
               <mesh position={[0, 0, 0.02]}>
                 <sphereGeometry args={[0.013, 10, 10]} />
-                <meshStandardMaterial color="#18181b" roughness={0.1} />
+                <meshStandardMaterial color={finalEyeColor} roughness={0.1} />
               </mesh>
               <mesh
                 ref={i === 0 ? leftEyeLidRef : rightEyeLidRef}
@@ -775,23 +800,23 @@ function RealisticAvatar({
                 scale={[1.08, 0.08, 0.7]}
               >
                 <sphereGeometry args={[0.026, 10, 8]} />
-                <meshStandardMaterial color={skinColor} roughness={0.55} />
+                <meshStandardMaterial color={finalSkin} roughness={0.55} />
               </mesh>
             </group>
           ))}
 
           <mesh position={[-0.064, 0.065, 0.175]} rotation={[0, 0, -browTilt]}>
             <boxGeometry args={[0.058, 0.012, 0.014]} />
-            <meshStandardMaterial color={hairColor} />
+            <meshStandardMaterial color={finalHairColor} />
           </mesh>
           <mesh position={[0.064, 0.065, 0.175]} rotation={[0, 0, browTilt]}>
             <boxGeometry args={[0.058, 0.012, 0.014]} />
-            <meshStandardMaterial color={hairColor} />
+            <meshStandardMaterial color={finalHairColor} />
           </mesh>
 
           <mesh position={[0, -0.02, 0.195]} rotation={[0.25, 0, 0]}>
-            <boxGeometry args={[0.032, 0.062, 0.038]} />
-            <meshStandardMaterial color={skinColor} roughness={0.52} />
+            <boxGeometry args={[0.032 * noseScale, 0.062 * noseScale, 0.038 * noseScale]} />
+            <meshStandardMaterial color={finalSkin} roughness={0.52} />
           </mesh>
 
           <mesh position={[0, -0.088, 0.168]}>
@@ -805,9 +830,44 @@ function RealisticAvatar({
             <meshStandardMaterial color={lastReaction === 'happy' ? '#991b1b' : '#7f1d1d'} roughness={0.45} />
           </mesh>
 
+          {accessory === 'glasses' && (
+            <group position={[0, 0.02, 0.195]}>
+              <mesh position={[-0.064, 0, 0]}>
+                <torusGeometry args={[0.034, 0.005, 8, 18]} />
+                <meshStandardMaterial color="#0f172a" roughness={0.3} metalness={0.5} />
+              </mesh>
+              <mesh position={[0.064, 0, 0]}>
+                <torusGeometry args={[0.034, 0.005, 8, 18]} />
+                <meshStandardMaterial color="#0f172a" roughness={0.3} metalness={0.5} />
+              </mesh>
+              <mesh position={[0, 0.003, 0]}>
+                <boxGeometry args={[0.06, 0.006, 0.006]} />
+                <meshStandardMaterial color="#0f172a" />
+              </mesh>
+            </group>
+          )}
+          {accessory === 'beard' && (
+            <mesh position={[0, -0.125, 0.135]} scale={[jawScaleX * 1.15, 0.55, 0.55]}>
+              <sphereGeometry args={[0.105, 14, 12]} />
+              <meshStandardMaterial color={finalHairColor} roughness={0.9} />
+            </mesh>
+          )}
+          {accessory === 'cap' && !isCaped && (
+            <group position={[0, 0.135, 0]}>
+              <mesh castShadow>
+                <sphereGeometry args={[0.205, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
+                <meshStandardMaterial color="#1e293b" roughness={0.75} />
+              </mesh>
+              <mesh position={[0, 0.01, 0.2]} rotation={[0.12, 0, 0]}>
+                <boxGeometry args={[0.24, 0.018, 0.16]} />
+                <meshStandardMaterial color="#0f172a" roughness={0.6} />
+              </mesh>
+            </group>
+          )}
+
           <DynamicHair
-            baseHairColor={hairColor}
-            hairStyle={hairStyle}
+            baseHairColor={finalHairColor}
+            hairStyle={finalHairStyle}
             hairTex={hairTex}
             serviceSlug={isCaped ? serviceSlug : 'basic-haircut'}
             stageProgress={isCaped ? cutStageProgress : [0.35, 0.3, 0]}

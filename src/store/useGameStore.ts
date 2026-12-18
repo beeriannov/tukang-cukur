@@ -9,6 +9,7 @@ import {
   EmployeeRole,
   HiredEmployee,
   MissionItem,
+  ReturningCustomerMemory,
   PlayerHudState,
   TimeOfDay,
   TransactionRecord,
@@ -48,6 +49,7 @@ interface GameStore extends PlayerHudState {
   storyCompletedOpening: boolean;
   storySeenEvents: string[];
   mentorRelationship: number;
+  customerMemories: Record<string, ReturningCustomerMemory>;
   audioSettings: AudioSettings;
 
   setHud: (hud: Partial<PlayerHudState>) => void;
@@ -55,6 +57,7 @@ interface GameStore extends PlayerHudState {
   setAudioSettings: (patch: Partial<AudioSettings>) => void;
   markOpeningComplete: () => void;
   markStoryEventSeen: (eventId: string) => void;
+  recordCustomerVisit: (name: string, serviceName: string, score: number) => void;
   applyStoryEffect: (effect: { cash?: number; reputation?: number; xp?: number; mentorRelationship?: number }) => void;
   setPriceMultiplier: (val: number) => void;
   togglePromo: () => void;
@@ -131,6 +134,7 @@ export const useGameStore = create<GameStore>()(
       storyCompletedOpening: false,
       storySeenEvents: [],
       mentorRelationship: 10,
+      customerMemories: {},
       audioSettings: {
         voiceVolume: 0.9,
         musicVolume: 0.3,
@@ -152,6 +156,27 @@ export const useGameStore = create<GameStore>()(
             ? state.storySeenEvents
             : [...(state.storySeenEvents ?? []), eventId],
         })),
+      recordCustomerVisit: (name: string, serviceName: string, score: number) =>
+        set((state) => {
+          const prev = state.customerMemories?.[name];
+          return {
+            customerMemories: {
+              ...(state.customerMemories ?? {}),
+              [name]: {
+                name,
+                visits: (prev?.visits ?? 0) + 1,
+                lastScore: score,
+                lastService: serviceName,
+                note:
+                  score >= 85
+                    ? 'Sangat puas dengan kunjungan terakhir'
+                    : score >= 65
+                    ? 'Cukup puas dan bersedia kembali'
+                    : 'Minta lebih hati-hati di kunjungan berikutnya',
+              },
+            },
+          };
+        }),
       applyStoryEffect: (effect) =>
         set((state) => {
           const newXp = state.xp + (effect.xp ?? 0);
@@ -724,6 +749,7 @@ export const useGameStore = create<GameStore>()(
         storyCompletedOpening: state.storyCompletedOpening,
         storySeenEvents: state.storySeenEvents,
         mentorRelationship: state.mentorRelationship,
+        customerMemories: state.customerMemories,
         audioSettings: state.audioSettings,
       }),
     }

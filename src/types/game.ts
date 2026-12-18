@@ -44,6 +44,10 @@ export interface CustomerNPC {
   personalityLabel?: string;
   quote?: string;
   budget?: number;
+  appearance?: CharacterAppearance;
+  isReturning?: boolean;
+  visitCount?: number;
+  backstory?: string;
 }
 
 export interface CustomerReview {
@@ -261,4 +265,31 @@ export interface AudioSettings {
   ambientVolume: number;
   sfxVolume: number;
   useBrowserVoiceFallback: boolean;
+}
+
+
+export type BodyBuild = 'slim' | 'average' | 'broad' | 'stocky';
+export type HeadShape = 'oval' | 'round' | 'square';
+export type AccessoryType = 'none' | 'glasses' | 'beard' | 'cap';
+
+export interface CharacterAppearance {
+  skinTone: string;
+  hairColor: string;
+  eyeColor: string;
+  pantsColor: string;
+  bodyBuild: BodyBuild;
+  headShape: HeadShape;
+  noseScale: number;
+  jawWidth: number;
+  hairStyle: 'fade' | 'quiff' | 'curly';
+  accessory: AccessoryType;
+  glbModelKey?: string;
+}
+
+export interface ReturningCustomerMemory {
+  name: string;
+  visits: number;
+  lastScore: number;
+  lastService: string;
+  note: string;
 }
