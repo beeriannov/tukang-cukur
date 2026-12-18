@@ -155,6 +155,8 @@ export default function GamePage() {
   const [hairPileCount, setHairPileCount] = useState(0);
   const [quality, setQuality] = useState<GraphicsQuality>('high');
   const [cameraView, setCameraView] = useState<'mirror' | 'side'>('mirror');
+  const [sceneMode, setSceneMode] = useState<'interior' | 'hybrid' | 'cinematic'>('hybrid');
+  const [showPhoneHud, setShowPhoneHud] = useState(false);
   const [burstFeedback, setBurstFeedback] = useState('');
   const [activeStoryScene, setActiveStoryScene] = useState<StoryScene | null>(null);
   const [liveReaction, setLiveReaction] = useState<LiveReaction | null>(null);
@@ -496,7 +498,8 @@ export default function GamePage() {
 
         {activeTab === 'studio' && (
           <div className="space-y-3">
-            <BarbershopScene
+            <div className="relative">
+              <BarbershopScene
               activeCustomer={activeCustomer}
               queue={queue}
               installedUpgrades={installedUpgrades}
@@ -511,8 +514,70 @@ export default function GamePage() {
               hairPileCount={hairPileCount}
               quality={quality}
               cameraView={cameraView}
+              sceneMode={sceneMode}
               burstFeedback={burstFeedback}
             />
+              {/* ATM Glassmorphism Top-Left Status Badge */}
+              <div className="pointer-events-none absolute top-3 left-3 hidden sm:flex flex-col gap-1 px-3 py-2 rounded-xl bg-slate-950/65 backdrop-blur-md border border-slate-700/60 text-white shadow-lg">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-black tracking-wide text-amber-300">BARBERSHOP JAGOAN</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/90 text-slate-200 font-semibold">
+                    Hari {inGameDay} · {TIME_LABELS[timeOfDay]}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[10px] text-slate-300">
+                  <span>Rep: {reputation}</span>
+                  <span>·</span>
+                  <span>Lv.{level}</span>
+                  <span>·</span>
+                  <span>{queue.length} antre</span>
+                </div>
+              </div>
+
+              {/* ATM Bottom-Left Compact Minimap */}
+              <div className="pointer-events-none absolute bottom-3 left-3 hidden sm:flex flex-col items-center gap-1 p-2 rounded-2xl bg-slate-950/65 backdrop-blur-md border border-slate-700/60 shadow-lg">
+                <div className="relative w-14 h-14 rounded-full bg-slate-900 border border-slate-600/80 overflow-hidden">
+                  <div className="absolute inset-x-0 top-1/2 h-2 bg-slate-700/90 -translate-y-1/2" />
+                  <div className="absolute inset-y-0 left-1/2 w-2 bg-slate-700/90 -translate-x-1/2" />
+                  <div className="absolute left-1/2 top-1/2 w-2.5 h-2.5 rounded-full bg-amber-400 -translate-x-1/2 -translate-y-1/2 ring-2 ring-amber-400/30" />
+                  <div className="absolute left-2 top-3 w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <div className="absolute right-2.5 bottom-3 w-1.5 h-1.5 rounded-full bg-sky-400" />
+                </div>
+                <span className="text-[9px] font-bold tracking-wider text-slate-300">PETA SEKITAR</span>
+              </div>
+
+              {/* ATM Bottom-Right Smartphone Shortcut */}
+              <div className="absolute bottom-3 right-3 flex flex-col items-end gap-2">
+                {showPhoneHud && (
+                  <div className="w-52 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-slate-700 p-3 text-white shadow-2xl space-y-2 text-[11px]">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                      <span className="font-black text-amber-300">SMARTPHONE</span>
+                      <span className="text-[10px] text-emerald-400">Online</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="p-1.5 rounded-lg bg-slate-900/90 flex justify-between">
+                        <span className="text-slate-300">Antrean</span>
+                        <strong className="text-amber-300">{queue.length} org</strong>
+                      </div>
+                      <div className="p-1.5 rounded-lg bg-slate-900/90 flex justify-between">
+                        <span className="text-slate-300">Supplier</span>
+                        <strong className="text-sky-300">Koh Hendra</strong>
+                      </div>
+                      <div className="p-1.5 rounded-lg bg-slate-900/90 flex justify-between">
+                        <span className="text-slate-300">Ulasan</span>
+                        <strong className="text-emerald-300">{reviews?.length ?? 0}</strong>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <button
+                  onClick={() => setShowPhoneHud((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 backdrop-blur-md border border-amber-500/50 text-amber-300 text-[11px] font-black shadow-lg"
+                >
+                  {showPhoneHud ? 'Tutup HP' : 'HP'}
+                </button>
+              </div>
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-slate-900 border border-slate-800 p-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -555,6 +620,16 @@ export default function GamePage() {
                 >
                   Auto NPC: {autoQueue ? 'ON' : 'OFF'}
                 </button>
+                <select
+                  value={sceneMode}
+                  onChange={(e) => setSceneMode(e.target.value as 'interior' | 'hybrid' | 'cinematic')}
+                  className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 text-emerald-300"
+                  title="Mode Kamera Diorama"
+                >
+                  <option value="hybrid">Hybrid Jalan</option>
+                  <option value="interior">Dalam Toko</option>
+                  <option value="cinematic">Cinematic</option>
+                </select>
                 <button
                   onClick={() => setActiveStoryScene(buildOpeningScene(characterName))}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 text-amber-300"

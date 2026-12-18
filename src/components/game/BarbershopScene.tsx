@@ -24,6 +24,7 @@ interface BarbershopSceneProps {
   hairPileCount?: number;
   quality?: GraphicsQuality;
   cameraView?: 'mirror' | 'side';
+  sceneMode?: 'interior' | 'hybrid' | 'cinematic';
   weather?: WeatherType;
   burstFeedback?: string;
 }
@@ -881,14 +882,17 @@ function RealisticAvatar({
 // ============================================================
 // 5. CAMERA RIG (Mirror POV looks straight at customer's face & barber!)
 // ============================================================
-const DEFAULT_CAM_POS = new THREE.Vector3(7.6, 6.8, 8.0);
-const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 0.8, -0.4);
+const INTERIOR_CAM_POS = new THREE.Vector3(7.6, 6.8, 8.0);
+const INTERIOR_CAM_TARGET = new THREE.Vector3(0, 0.8, -0.4);
+const HYBRID_CAM_POS = new THREE.Vector3(10.6, 7.8, 12.6);
+const HYBRID_CAM_TARGET = new THREE.Vector3(0.0, 0.8, 1.6);
 
 function CameraRig({
   isCutting,
   isWashStation,
   chairCount,
   cameraView,
+  sceneMode,
   controlsRef,
   userDraggingRef,
 }: {
@@ -896,6 +900,7 @@ function CameraRig({
   isWashStation: boolean;
   chairCount: number;
   cameraView: 'mirror' | 'side';
+  sceneMode: 'interior' | 'hybrid' | 'cinematic';
   controlsRef: React.RefObject<ComponentRef<typeof OrbitControls> | null>;
   userDraggingRef: React.MutableRefObject<boolean>;
 }) {
@@ -907,13 +912,18 @@ function CameraRig({
 
   useEffect(() => {
     if (wasCuttingRef.current && !isCutting) {
-      // Haircut just ended -> smoothly return camera & OrbitControls target back to gameplay overview
       isReturningRef.current = true;
     } else if (isCutting) {
       isReturningRef.current = false;
     }
     wasCuttingRef.current = isCutting;
   }, [isCutting]);
+
+  useEffect(() => {
+    if (!isCutting && sceneMode !== 'cinematic') {
+      isReturningRef.current = true;
+    }
+  }, [sceneMode, isCutting]);
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
@@ -946,25 +956,37 @@ function CameraRig({
       return;
     }
 
+    if (sceneMode === 'cinematic' && !userDraggingRef.current) {
+      const t = performance.now() * 0.00022;
+      desiredPos.current.set(Math.cos(t) * 12.8, 7.2, Math.sin(t) * 12.8 + 1.8);
+      camera.position.lerp(desiredPos.current, 0.04);
+      if (controls) {
+        controls.target.lerp(HYBRID_CAM_TARGET, 0.04);
+        controls.update();
+      }
+      return;
+    }
+
     if (isReturningRef.current) {
       if (userDraggingRef.current) {
-        // Player grabbed the camera manually -> stop auto-return immediately
         isReturningRef.current = false;
         return;
       }
 
-      camera.position.lerp(DEFAULT_CAM_POS, alpha);
+      const goalPos = sceneMode === 'hybrid' ? HYBRID_CAM_POS : INTERIOR_CAM_POS;
+      const goalTarget = sceneMode === 'hybrid' ? HYBRID_CAM_TARGET : INTERIOR_CAM_TARGET;
+      camera.position.lerp(goalPos, alpha);
       if (controls) {
-        controls.target.lerp(DEFAULT_CAM_TARGET, alpha);
+        controls.target.lerp(goalTarget, alpha);
         controls.update();
       }
 
-      const posDist = camera.position.distanceTo(DEFAULT_CAM_POS);
-      const tgtDist = controls ? controls.target.distanceTo(DEFAULT_CAM_TARGET) : 0;
+      const posDist = camera.position.distanceTo(goalPos);
+      const tgtDist = controls ? controls.target.distanceTo(goalTarget) : 0;
       if (posDist < 0.08 && tgtDist < 0.05) {
-        camera.position.copy(DEFAULT_CAM_POS);
+        camera.position.copy(goalPos);
         if (controls) {
-          controls.target.copy(DEFAULT_CAM_TARGET);
+          controls.target.copy(goalTarget);
           controls.update();
         }
         isReturningRef.current = false;
@@ -1257,6 +1279,217 @@ function RainEffect({ active }: { active: boolean }) {
 // ============================================================
 // 7. MAIN SCENE
 // ============================================================
+
+// ============================================================
+// 8. HYBRID STREET DIORAMA (ATM Indonesian Corner Shop)
+// ============================================================
+function PassingMotorbike({ isNight }: { isNight: boolean }) {
+  const bikeRef = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (!bikeRef.current) return;
+    const t = clock.getElapsedTime();
+    const cycle = (t * 2.6) % 28;
+    bikeRef.current.position.x = 14 - cycle;
+    bikeRef.current.position.y = Math.sin(t * 14) * 0.015;
+  });
+
+  return (
+    <group ref={bikeRef} position={[8, 0, 7.2]} rotation={[0, -Math.PI / 2, 0]}>
+      {/* Body */}
+      <RoundedBox args={[0.52, 0.42, 1.35]} radius={0.08} position={[0, 0.52, 0]} castShadow>
+        <meshStandardMaterial color="#b91c1c" roughness={0.4} metalness={0.35} />
+      </RoundedBox>
+      {/* Wheels */}
+      <mesh position={[0, 0.25, 0.52]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.25, 0.25, 0.14, 14]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.25, -0.52]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.25, 0.25, 0.14, 14]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.9} />
+      </mesh>
+      {/* Rider silhouette */}
+      <RoundedBox args={[0.42, 0.56, 0.34]} radius={0.08} position={[0, 1.0, -0.08]} castShadow>
+        <meshStandardMaterial color="#15803d" roughness={0.75} />
+      </RoundedBox>
+      <mesh position={[0, 1.44, -0.04]} castShadow>
+        <sphereGeometry args={[0.17, 14, 12]} />
+        <meshStandardMaterial color="#064e3b" roughness={0.35} />
+      </mesh>
+      {/* Headlight glow */}
+      <mesh position={[0, 0.72, 0.7]}>
+        <sphereGeometry args={[0.075, 10, 10]} />
+        <meshBasicMaterial color={isNight ? '#fef08a' : '#fef9c3'} />
+      </mesh>
+      {isNight && (
+        <pointLight position={[0, 0.72, 1.1]} intensity={1.8} distance={5.5} color="#fef08a" />
+      )}
+    </group>
+  );
+}
+
+function StreetEnvironment({
+  weather,
+  timeOfDay,
+}: {
+  weather: WeatherType;
+  timeOfDay: TimeOfDay;
+}) {
+  const isNight = timeOfDay === 'night' || timeOfDay === 'evening';
+  const isRain = weather === 'rain';
+
+  return (
+    <group>
+      {/* Front terrace concrete sidewalk (Trotoar) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 4.55]} receiveShadow>
+        <planeGeometry args={[18, 2.2]} />
+        <meshStandardMaterial color="#475569" roughness={isRain ? 0.38 : 0.85} />
+      </mesh>
+
+      {/* Black-and-white Indonesian curb (Kanstin) */}
+      {Array.from({ length: 18 }).map((_, i) => (
+        <mesh key={i} position={[-8.5 + i, 0.08, 5.58]} castShadow receiveShadow>
+          <boxGeometry args={[0.98, 0.16, 0.24]} />
+          <meshStandardMaterial color={i % 2 === 0 ? '#f8fafc' : '#0f172a'} roughness={0.7} />
+        </mesh>
+      ))}
+
+      {/* Wet asphalt street */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 7.9]} receiveShadow>
+        <planeGeometry args={[26, 4.8]} />
+        <meshStandardMaterial
+          color={isRain ? '#0f172a' : '#1e293b'}
+          roughness={isRain ? 0.18 : 0.72}
+          metalness={isRain ? 0.45 : 0.1}
+        />
+      </mesh>
+
+      {/* Subtle wet puddles reflecting warm lamps */}
+      {isRain && (
+        <>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-1.4, -0.012, 7.2]}>
+            <circleGeometry args={[1.3, 20]} />
+            <meshStandardMaterial color="#334155" roughness={0.05} metalness={0.85} transparent opacity={0.55} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2.6, -0.012, 8.2]}>
+            <circleGeometry args={[1.1, 18]} />
+            <meshStandardMaterial color="#334155" roughness={0.05} metalness={0.85} transparent opacity={0.5} />
+          </mesh>
+        </>
+      )}
+
+      {/* Zebra cross stripes */}
+      {Array.from({ length: 5 }).map((_, i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-2.6, -0.01, 6.2 + i * 0.85]}>
+          <planeGeometry args={[1.8, 0.42]} />
+          <meshStandardMaterial color="#e2e8f0" roughness={0.6} transparent opacity={0.85} />
+        </mesh>
+      ))}
+
+      {/* Front terrace awning / corrugated canopy */}
+      <mesh position={[0, 3.05, 3.8]} rotation={[0.24, 0, 0]} castShadow>
+        <boxGeometry args={[9.8, 0.12, 1.85]} />
+        <meshStandardMaterial color="#7c2d12" roughness={0.55} metalness={0.25} />
+      </mesh>
+
+      {/* Wooden outdoor waiting bench */}
+      <group position={[-1.6, 0, 4.1]}>
+        <RoundedBox args={[1.6, 0.12, 0.5]} radius={0.03} position={[0, 0.46, 0]} castShadow>
+          <meshStandardMaterial color="#78350f" roughness={0.7} />
+        </RoundedBox>
+        <RoundedBox args={[1.6, 0.42, 0.1]} radius={0.02} position={[0, 0.72, -0.22]} castShadow>
+          <meshStandardMaterial color="#78350f" roughness={0.7} />
+        </RoundedBox>
+        <mesh position={[-0.65, 0.23, 0]}>
+          <boxGeometry args={[0.1, 0.46, 0.42]} />
+          <meshStandardMaterial color="#1e293b" />
+        </mesh>
+        <mesh position={[0.65, 0.23, 0]}>
+          <boxGeometry args={[0.1, 0.46, 0.42]} />
+          <meshStandardMaterial color="#1e293b" />
+        </mesh>
+      </group>
+
+      {/* Promo A-frame chalkboard */}
+      <group position={[1.45, 0, 4.35]} rotation={[0, -0.25, 0]}>
+        <mesh position={[0, 0.48, 0]} rotation={[-0.12, 0, 0]} castShadow>
+          <boxGeometry args={[0.62, 0.92, 0.06]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.5, 0.035]} rotation={[-0.12, 0, 0]}>
+          <planeGeometry args={[0.5, 0.72]} />
+          <meshStandardMaterial color="#1e293b" roughness={0.9} />
+        </mesh>
+      </group>
+
+      {/* Two parked motorcycles on the right curb */}
+      {[3.15, 4.2].map((mx, i) => (
+        <group key={i} position={[mx, 0, 4.7]} rotation={[0, -0.35 + i * 0.1, 0]}>
+          <RoundedBox args={[0.42, 0.36, 1.18]} radius={0.07} position={[0, 0.46, 0]} castShadow>
+            <meshStandardMaterial color={i === 0 ? '#991b1b' : '#1e293b'} roughness={0.4} metalness={0.3} />
+          </RoundedBox>
+          <mesh position={[0, 0.22, 0.45]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.22, 0.22, 0.12, 12]} />
+            <meshStandardMaterial color="#020617" roughness={0.9} />
+          </mesh>
+          <mesh position={[0, 0.22, -0.45]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.22, 0.22, 0.12, 12]} />
+            <meshStandardMaterial color="#020617" roughness={0.9} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Streetlight pole with warm night glow */}
+      <group position={[-4.8, 0, 5.15]}>
+        <mesh position={[0, 2.5, 0]} castShadow>
+          <cylinderGeometry args={[0.08, 0.11, 5.0, 12]} />
+          <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.45} />
+        </mesh>
+        <mesh position={[0.45, 4.9, 0]} rotation={[0, 0, -Math.PI / 2]}>
+          <cylinderGeometry args={[0.05, 0.05, 1.0, 10]} />
+          <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.45} />
+        </mesh>
+        <mesh position={[0.92, 4.78, 0]}>
+          <boxGeometry args={[0.38, 0.12, 0.22]} />
+          <meshStandardMaterial color={isNight ? '#fef08a' : '#cbd5e1'} emissive={isNight ? '#fbbf24' : '#000000'} emissiveIntensity={isNight ? 2.2 : 0} />
+        </mesh>
+        {isNight && (
+          <pointLight position={[0.92, 4.4, 0.4]} intensity={4.2} distance={11} color="#fdba74" />
+        )}
+      </group>
+
+      {/* Small Indonesian food cart (Gerobak malam) on far left */}
+      <group position={[-6.4, 0, 4.55]} rotation={[0, 0.2, 0]}>
+        <RoundedBox args={[1.55, 0.85, 0.78]} radius={0.04} position={[0, 0.85, 0]} castShadow>
+          <meshStandardMaterial color="#78350f" roughness={0.7} />
+        </RoundedBox>
+        <mesh position={[0, 1.5, 0]} castShadow>
+          <boxGeometry args={[1.45, 0.55, 0.65]} />
+          <meshStandardMaterial color="#fef3c7" transparent opacity={0.45} roughness={0.2} />
+        </mesh>
+        <mesh position={[0, 2.02, 0]} castShadow>
+          <boxGeometry args={[1.75, 0.1, 0.95]} />
+          <meshStandardMaterial color="#1e3a8a" roughness={0.6} />
+        </mesh>
+        <mesh position={[-0.45, 0.22, 0.35]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.22, 0.22, 0.08, 12]} />
+          <meshStandardMaterial color="#0f172a" />
+        </mesh>
+        <mesh position={[0.45, 0.22, 0.35]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.22, 0.22, 0.08, 12]} />
+          <meshStandardMaterial color="#0f172a" />
+        </mesh>
+        {isNight && (
+          <pointLight position={[0, 1.65, 0.4]} intensity={1.8} distance={5} color="#fde68a" />
+        )}
+      </group>
+
+      {/* Animated passing motorbike on the asphalt road */}
+      <PassingMotorbike isNight={isNight} />
+    </group>
+  );
+}
+
 export default function BarbershopScene({
   activeCustomer,
   queue,
@@ -1271,6 +1504,7 @@ export default function BarbershopScene({
   hairPileCount = 0,
   quality = 'high',
   cameraView = 'mirror',
+  sceneMode = 'hybrid',
   weather = 'sunny',
   burstFeedback = '',
 }: BarbershopSceneProps) {
@@ -1566,6 +1800,7 @@ export default function BarbershopScene({
           />
         )}
 
+        <StreetEnvironment weather={weather} timeOfDay={timeOfDay} />
         <RainEffect active={weather === 'rain'} />
         <BarberPole position={[4.25, 0, -3.35]} />
         <WashStation position={washPos} />
@@ -1577,6 +1812,7 @@ export default function BarbershopScene({
           isWashStation={isWashStation}
           chairCount={chairCount}
           cameraView={cameraView}
+          sceneMode={sceneMode}
           controlsRef={controlsRef}
           userDraggingRef={userDraggingRef}
         />
@@ -1591,7 +1827,7 @@ export default function BarbershopScene({
           minPolarAngle={0.25}
           maxPolarAngle={Math.PI / 2.18}
           minDistance={isCutting ? 1.2 : 5.2}
-          maxDistance={13.5}
+          maxDistance={22}
           onStart={() => {
             userDraggingRef.current = true;
           }}
