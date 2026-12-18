@@ -201,4 +201,134 @@ export const STORY_EVENTS: StoryScene[] = [
       },
     ],
   },
+  {
+    id: 'event-salary-raise',
+    title: 'Karyawan Minta Kenaikan Gaji',
+    tag: 'KONFLIK SDM',
+    lines: [
+      {
+        id: 'ev-sal-1',
+        speaker: 'coworker',
+        speakerName: 'Rizky',
+        roleLabel: 'Karyawan Barber',
+        emotion: 'serious',
+        text: 'Bang, maaf ganggu bentar. Belakangan toko makin rame dan kebutuhan juga naik. Boleh nggak ya saya dapat penyesuaian gaji atau bonus?',
+        voiceUrl: '/audio/vo/events/sal-1.mp3',
+        choices: [
+          {
+            id: 'approve-bonus',
+            label: 'Kasih bonus apresiasi (-Rp200.000, +8 Rep, +15 Mentor)',
+            replySpeaker: 'coworker',
+            replySpeakerName: 'Rizky',
+            replyEmotion: 'happy',
+            replyText: 'Makasih banyak, Bang! Saya makin semangat jaga kualitas potongan buat pelanggan kita.',
+            effect: { cash: -200000, reputation: 8, xp: 60, mentorRelationship: 15, toast: 'Tim makin solid! Reputasi +8 · +60 XP' },
+          },
+          {
+            id: 'promise-later',
+            label: 'Tunda dulu sampai target cabang tercapai',
+            replySpeaker: 'coworker',
+            replySpeakerName: 'Rizky',
+            replyEmotion: 'disappointed',
+            replyText: 'Oh iya, Bang... paham kok. Semoga bulan depan targetnya bisa tembus ya.',
+            effect: { xp: 20, mentorRelationship: -5, toast: 'Kas aman, tapi motivasi tim perlu dijaga.' },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'event-coworker-conflict',
+    title: 'Selisih Paham Antarpegawai',
+    tag: 'KEJADIAN HARIAN',
+    lines: [
+      {
+        id: 'ev-conf-1',
+        speaker: 'coworker',
+        speakerName: 'Rizky',
+        roleLabel: 'Rekan Barber',
+        emotion: 'angry',
+        text: 'Bang, tadi clipper cadangan dipakai tapi nggak ditaruh balik di charger. Pas pelanggan duduk, baterainya malah mati!',
+        voiceUrl: '/audio/vo/events/conf-1.mp3',
+      },
+      {
+        id: 'ev-conf-2',
+        speaker: 'mentor',
+        speakerName: 'Bang Joko',
+        roleLabel: 'Mentor Senior',
+        emotion: 'serious',
+        text: 'Kecil sih masalahnya, tapi kalau dibiarkan bisa bikin suasana kerja nggak enak. Menurut lu gimana nyelesaiinnya?',
+        voiceUrl: '/audio/vo/events/conf-2.mp3',
+        choices: [
+          {
+            id: 'mediate-sop',
+            label: 'Buat aturan rapiin alat bareng (+50 XP, +5 Rep)',
+            replySpeaker: 'mentor',
+            replySpeakerName: 'Bang Joko',
+            replyEmotion: 'proud',
+            replyText: 'Dewasa banget sikap lu. Barbershop profesional memang dimulai dari disiplin kecil kayak gini.',
+            effect: { xp: 50, reputation: 5, mentorRelationship: 10, toast: 'SOP disiplin alat diterapkan! +5 Rep' },
+          },
+          {
+            id: 'buy-extra-charger',
+            label: 'Beli charger cadangan (-Rp120.000, +70 XP)',
+            replySpeaker: 'owner',
+            replySpeakerName: 'Pak Raka',
+            replyEmotion: 'happy',
+            replyText: 'Solusi praktis! Nggak ada lagi drama rebutan charger pas jam sibuk.',
+            effect: { cash: -120000, xp: 70, reputation: 4, toast: 'Charger cadangan dibeli! +70 XP' },
+          },
+        ],
+      },
+    ],
+  },
 ];
+
+export interface LiveReaction {
+  speaker: 'customer' | 'mentor';
+  speakerName: string;
+  text: string;
+  mentorTip: string;
+  mood: 'great' | 'good' | 'warn';
+}
+
+export function getPostCutReaction(
+  customerName: string,
+  serviceName: string,
+  score: number
+): LiveReaction {
+  if (score >= 90) {
+    return {
+      speaker: 'customer',
+      speakerName: customerName,
+      text: `Gila sih, ${serviceName}-nya rapi banget! Langsung jadi langganan gue ini mah.`,
+      mentorTip: 'Bang Joko: "Gradasi mulus, tangan tenang. Pertahanin standar kayak gini!"',
+      mood: 'great',
+    };
+  }
+  if (score >= 75) {
+    return {
+      speaker: 'customer',
+      speakerName: customerName,
+      text: `Oke banget hasilnya, pas sama yang gue mau. Makasih ya Bang!`,
+      mentorTip: 'Bang Joko: "Sudah cakep. Tinggal haluskan dikit lagi finishing-nya biar makin kelas."',
+      mood: 'good',
+    };
+  }
+  if (score >= 55) {
+    return {
+      speaker: 'customer',
+      speakerName: customerName,
+      text: `Lumayan lah, walau bagian sampingnya masih agak kurang rata dikit.`,
+      mentorTip: 'Bang Joko: "Nggak apa-apa, jangan buru-buru pas garis hijau lewat tengah."',
+      mood: 'warn',
+    };
+  }
+  return {
+    speaker: 'customer',
+    speakerName: customerName,
+    text: `Waduh Bang, ini agak kependekan deh... lain kali lebih hati-hati ya.`,
+    mentorTip: 'Bang Joko: "Setiap barber pernah gagal. Fokusin napas dan perhatiin tempo clipper lu."',
+    mood: 'warn',
+  };
+}

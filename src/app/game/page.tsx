@@ -33,7 +33,7 @@ import {
 import { useGameStore } from '@/store/useGameStore';
 import HaircutMinigame from '@/components/game/HaircutMinigame';
 import StoryDialogueOverlay from '@/components/game/StoryDialogueOverlay';
-import { buildOpeningScene, STORY_EVENTS } from '@/lib/storyData';
+import { buildOpeningScene, getPostCutReaction, LiveReaction, STORY_EVENTS } from '@/lib/storyData';
 import { DEFAULT_AUDIO_SETTINGS, storyAudioManager } from '@/lib/audioManager';
 import type { GraphicsQuality } from '@/components/game/BarbershopScene';
 import { CAREER_TITLES, CustomerNPC, StoryChoice, StoryScene, TIME_LABELS, WEATHER_LABELS } from '@/types/game';
@@ -154,6 +154,7 @@ export default function GamePage() {
   const [cameraView, setCameraView] = useState<'mirror' | 'side'>('mirror');
   const [burstFeedback, setBurstFeedback] = useState('');
   const [activeStoryScene, setActiveStoryScene] = useState<StoryScene | null>(null);
+  const [liveReaction, setLiveReaction] = useState<LiveReaction | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -178,6 +179,19 @@ export default function GamePage() {
       storyAudioManager.stopAmbient();
     };
   }, [mounted, safeWeather, safeAudio.ambientVolume, soundEnabled]);
+
+  useEffect(() => {
+    if (!mounted) return;
+    storyAudioManager.updateMusic(
+      safeAudio.musicVolume,
+      soundEnabled,
+      queue.length >= 3 || isMinigameOpen ? 'busy' : 'calm'
+    );
+    return () => {
+      storyAudioManager.stopMusic();
+    };
+  }, [mounted, safeAudio.musicVolume, soundEnabled, queue.length, isMinigameOpen]);
+
 
   const safePriceMult = priceMultiplier ?? 1.0;
   const safeSkills = unlockedSkills ?? [];
@@ -256,7 +270,7 @@ export default function GamePage() {
 
   const handleSweep = () => {
     if (hairPileCount === 0) return;
-    if (soundEnabled) playSweepSound();
+    storyAudioManager.playToolSfx('sweep', safeAudio.sfxVolume, soundEnabled);
     setHairPileCount(0);
     setLastFeedback('Sisa potongan rambut di lantai sudah disapu bersih!');
   };
@@ -292,8 +306,14 @@ export default function GamePage() {
     setCutStageProgress([0, 0, 0]);
     setLastReaction('neutral');
     setBurstFeedback('');
+    const retailBonus = score >= 75 && Math.random() > 0.55 ? 35000 : 0;
+    if (retailBonus > 0) {
+      applyStoryEffect({ cash: retailBonus, xp: 10 });
+    }
+    storyAudioManager.playToolSfx('cash', safeAudio.sfxVolume, soundEnabled);
+    setLiveReaction(getPostCutReaction(activeCustomer.name, activeCustomer.serviceName, score));
     setLastFeedback(
-      `Selesai! ${activeCustomer.name} beri skor ${score}/100 (+Rp${totalPaid.toLocaleString('id-ID')}, +${xpEarned} XP)`
+      `Selesai! ${activeCustomer.name} beri skor ${score}/100 (+Rp${(totalPaid + retailBonus).toLocaleString('id-ID')}${retailBonus ? ' termasuk Pomade' : ''}, +${xpEarned} XP)`
     );
   };
 
@@ -460,7 +480,10 @@ export default function GamePage() {
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-slate-900 border border-slate-800 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
-                  onClick={() => spawnCustomer(createRandomCustomer())}
+                  onClick={() => {
+                    spawnCustomer(createRandomCustomer());
+                    storyAudioManager.playDoorChime(safeAudio.sfxVolume, soundEnabled);
+                  }}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold border border-slate-700"
                 >
                   <Plus size={15} /> Datangkan Pelanggan
@@ -516,6 +539,32 @@ export default function GamePage() {
               </div>
               {lastFeedback && <p className="text-xs sm:text-sm text-emerald-400 font-medium">{lastFeedback}</p>}
             </div>
+
+
+            {liveReaction && (
+              <div
+                className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                  liveReaction.mood === 'great'
+                    ? 'bg-emerald-500/10 border-emerald-500/40'
+                    : liveReaction.mood === 'good'
+                    ? 'bg-sky-500/10 border-sky-500/40'
+                    : 'bg-amber-500/10 border-amber-500/40'
+                }`}
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-white">
+                    {liveReaction.speakerName}: <span className="font-normal italic text-slate-200">&ldquo;{liveReaction.text}&rdquo;</span>
+                  </p>
+                  <p className="text-[11px] text-amber-300">{liveReaction.mentorTip}</p>
+                </div>
+                <button
+                  onClick={() => setLiveReaction(null)}
+                  className="self-start sm:self-center text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold shrink-0"
+                >
+                  Tutup
+                </button>
+              </div>
+            )}
 
             {queue.length > 0 && (
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">

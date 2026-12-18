@@ -20,12 +20,23 @@ const SPEAKER_VOICE_PROFILE: Record<StorySpeakerId, { pitch: number; rate: numbe
   supplier: { pitch: 0.94, rate: 1.02 },
 };
 
+// Warm barbershop lo-fi jazz chord progression (Hz)
+const LOFI_CHORDS: number[][] = [
+  [220.0, 261.63, 329.63, 392.0], // Am7
+  [174.61, 220.0, 261.63, 329.63], // Fmaj7
+  [196.0, 246.94, 293.66, 392.0], // G6
+  [164.81, 196.0, 246.94, 329.63], // Em7
+];
+
 class StoryAudioManager {
   private voiceAudio: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
   private ambientGain: GainNode | null = null;
   private ambientSrc: AudioBufferSourceNode | null = null;
   private ambientWeather: WeatherType | null = null;
+  private musicTimer: ReturnType<typeof setInterval> | null = null;
+  private musicChordIdx = 0;
+  private musicMood: 'calm' | 'busy' | null = null;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -77,7 +88,6 @@ class StoryAudioManager {
         audio.volume = Math.max(0, Math.min(1, opts.settings.voiceVolume));
         audio.onended = () => opts.onEnd?.();
         audio.onerror = () => {
-          // Graceful fallback if .mp3 asset hasn't been uploaded yet
           if (opts.settings.useBrowserVoiceFallback) {
             this.speakFallback(opts.text, opts.speaker, opts.settings.voiceVolume, opts.onEnd);
           }
@@ -122,6 +132,139 @@ class StoryAudioManager {
       utter.onend = () => onEnd?.();
       window.speechSynthesis.speak(utter);
     } catch {}
+  }
+
+  playDoorChime(volume: number, enabled: boolean) {
+    if (!enabled || volume <= 0.01) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      [880, 1174.66].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.12);
+        gain.gain.setValueAtTime(0.001, now + i * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.06 * volume, now + i * 0.12 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.55);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.12);
+        osc.stop(now + i * 0.12 + 0.58);
+      });
+    } catch {}
+  }
+
+  playToolSfx(
+    kind: 'clipper' | 'scissors' | 'dryer' | 'sweep' | 'cash',
+    volume: number,
+    enabled: boolean
+  ) {
+    if (!enabled || volume <= 0.01) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      if (kind === 'cash') {
+        [1046.5, 1318.51].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.08);
+          gain.gain.setValueAtTime(0.08 * volume, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.08);
+          osc.stop(now + i * 0.08 + 0.3);
+        });
+        return;
+      }
+
+      if (kind === 'clipper') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(115, now);
+        osc.frequency.linearRampToValueAtTime(98, now + 0.18);
+        gain.gain.setValueAtTime(0.05 * volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+        return;
+      }
+
+      const len = Math.floor(ctx.sampleRate * (kind === 'dryer' ? 0.32 : 0.16));
+      const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = kind === 'dryer' ? 'lowpass' : 'bandpass';
+      filter.frequency.value = kind === 'scissors' ? 2800 : kind === 'sweep' ? 900 : 620;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.09 * volume;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+    } catch {}
+  }
+
+  updateMusic(volume: number, enabled: boolean, mood: 'calm' | 'busy' = 'calm') {
+    if (!enabled || volume <= 0.01) {
+      this.stopMusic();
+      return;
+    }
+    if (this.musicTimer && this.musicMood === mood) return;
+    this.stopMusic();
+    this.musicMood = mood;
+
+    const intervalMs = mood === 'busy' ? 2600 : 3800;
+    const playChord = () => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      try {
+        const chord = LOFI_CHORDS[this.musicChordIdx % LOFI_CHORDS.length];
+        this.musicChordIdx += 1;
+        const now = ctx.currentTime;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = mood === 'busy' ? 920 : 640;
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(0.001, now);
+        master.gain.linearRampToValueAtTime(0.022 * volume, now + 0.35);
+        master.gain.exponentialRampToValueAtTime(0.001, now + intervalMs / 1000 - 0.15);
+        filter.connect(master);
+        master.connect(ctx.destination);
+
+        chord.forEach((freq) => {
+          const osc = ctx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.connect(filter);
+          osc.start(now);
+          osc.stop(now + intervalMs / 1000);
+        });
+      } catch {}
+    };
+
+    playChord();
+    this.musicTimer = setInterval(playChord, intervalMs);
+  }
+
+  stopMusic() {
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    this.musicMood = null;
   }
 
   updateAmbient(weather: WeatherType, volume: number, enabled: boolean) {

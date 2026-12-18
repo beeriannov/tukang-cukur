@@ -510,18 +510,35 @@ function RealisticAvatar({
   const showDryer = isWash && cutToolIndex === 2;
   const showSpray = isWash && cutToolIndex === 0;
 
-  useFrame(({ clock }) => {
+  const targetVecRef = useRef(new THREE.Vector3(position[0], position[1], position[2]));
+
+  useFrame(({ clock }, rawDelta) => {
     const t = clock.getElapsedTime();
+    const dt = Math.min(rawDelta, 0.05);
+    let isMoving = false;
 
     // Hired barber patrols/walks around helping when Chair 2 is not bought yet!
     if (isPatrolling && rootRef.current) {
       const patrolX = position[0] + Math.sin(t * 0.85) * 1.15;
       rootRef.current.position.x = patrolX;
       rootRef.current.rotation.y = Math.cos(t * 0.85) > 0 ? Math.PI / 2 : -Math.PI / 2;
+      isMoving = true;
+    } else if (rootRef.current) {
+      targetVecRef.current.set(position[0], position[1], position[2]);
+      const dist = rootRef.current.position.distanceTo(targetVecRef.current);
+      if (dist > 0.06) {
+        rootRef.current.position.lerp(targetVecRef.current, 1 - Math.exp(-5.0 * dt));
+        isMoving = true;
+      } else {
+        rootRef.current.position.copy(targetVecRef.current);
+      }
     }
 
     if (bodyRef.current) {
-      bodyRef.current.position.y = (isSeated ? -0.18 : 0) + Math.sin(t * 2.1 + position[0]) * 0.012;
+      const bob = isMoving
+        ? Math.abs(Math.sin(t * 9.5)) * 0.045
+        : Math.sin(t * 2.1 + position[0]) * 0.012;
+      bodyRef.current.position.y = (isSeated ? -0.18 : 0) + bob;
     }
 
     const blinkCycle = (t + position[0] * 0.7) % 3.6;
