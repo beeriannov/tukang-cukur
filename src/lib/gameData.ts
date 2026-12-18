@@ -5,6 +5,7 @@ import {
   EmployeeCandidate,
   PersonalityKey,
   ServiceCatalogItem,
+  SkillTreeItem,
   UpgradeCatalogItem,
 } from '@/types/game';
 
@@ -314,4 +315,56 @@ export const NPC_NAMES = [
 
 export const NPC_SHIRT_COLORS = [
   '#0284c7', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#e11d48',
+];
+
+
+export const SKILL_TREE_CATALOG: SkillTreeItem[] = [
+  {
+    id: 'steady-hand',
+    branch: 'Teknik',
+    name: 'Tangan Stabil',
+    description: 'Zona hijau mini-game cukur lebih lebar (+6px presisi).',
+    costPoints: 1,
+    requiredLevel: 1,
+  },
+  {
+    id: 'master-blend',
+    branch: 'Teknik',
+    name: 'Master Gradasi',
+    description: 'Bonus +20% XP dari setiap pelanggan yang selesai.',
+    costPoints: 1,
+    requiredLevel: 2,
+  },
+  {
+    id: 'charisma',
+    branch: 'Pelayanan',
+    name: 'Ramah & Karismatik',
+    description: 'Tip pelanggan meningkat +25% saat skor 75+.',
+    costPoints: 1,
+    requiredLevel: 1,
+  },
+  {
+    id: 'reputation-boost',
+    branch: 'Pelayanan',
+    name: 'Mulut ke Mulut',
+    description: 'Bonus +1 Reputasi ekstra setiap rating bagus (80+).',
+    costPoints: 1,
+    requiredLevel: 2,
+  },
+  {
+    id: 'smart-ops',
+    branch: 'Bisnis',
+    name: 'Manajemen Efisien',
+    description: 'Hemat 20% tagihan listrik & air harian.',
+    costPoints: 1,
+    requiredLevel: 2,
+  },
+  {
+    id: 'leader-aura',
+    branch: 'Bisnis',
+    name: 'Kepemimpinan Tim',
+    description: 'Omzet pasif seluruh karyawan meningkat +15%.',
+    costPoints: 2,
+    requiredLevel: 3,
+  },
 ];
