@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Scissors, Sparkles } from 'lucide-react';
+import { Scissors, Sparkles, Droplets, Wind, Brush } from 'lucide-react';
 import { CustomerNPC } from '@/types/game';
 
 interface Props {
@@ -14,24 +14,79 @@ interface Props {
   onCancel: () => void;
 }
 
-const ROUND_TOOLS = [
-  { name: 'Clipper Dasar', desc: 'Ratakan samping & bentuk base fade.' },
-  { name: 'Trimmer Fade', desc: 'Haluskan gradasi belakang & tengkuk.' },
-  { name: 'Gunting Styling', desc: 'Pangkas panjang atas & rapikan.' },
-];
+interface StepDef {
+  name: string;
+  desc: string;
+  action: string;
+}
 
-function playCutSound(isPerfect: boolean, isScissor: boolean) {
+function getServiceSteps(slug: string): StepDef[] {
+  if (slug === 'hair-wash') {
+    return [
+      { name: 'Siram Air', desc: 'Basahi rambut secara merata.', action: 'SIRAM' },
+      { name: 'Shampoo & Pijat', desc: 'Usap busa shampoo & pijat kulit kepala.', action: 'PIJAT' },
+      { name: 'Bilas & Hair Dryer', desc: 'Bilas bersih lalu keringkan.', action: 'KERINGKAN' },
+    ];
+  }
+  if (slug === 'hair-coloring') {
+    return [
+      { name: 'Aplikasikan Cat', desc: 'Oleskan pewarna dari akar ke ujung.', action: 'WARNAI' },
+      { name: 'Ratakan Warna', desc: 'Sisir merata agar tidak belang.', action: 'RATAKAN' },
+      { name: 'Bilas & Styling', desc: 'Kunci warna & rapikan.', action: 'SELESAIKAN' },
+    ];
+  }
+  if (slug === 'hair-styling') {
+    return [
+      { name: 'Semprot Tonic', desc: 'Lembapkan rambut dengan tonic.', action: 'SEMPROT' },
+      { name: 'Sisir & Pomade', desc: 'Bentuk volume sesuai gaya.', action: 'BENTUK' },
+      { name: 'Blow Dry', desc: 'Keringkan agar tahan lama.', action: 'DRYER' },
+    ];
+  }
+  if (slug === 'buzz-cut') {
+    return [
+      { name: 'Guard #2 Samping', desc: 'Pangkas tipis sisi kiri & kanan.', action: 'PANGKAS' },
+      { name: 'Guard #1 Rata', desc: 'Ratakan seluruh bagian belakang.', action: 'RATAKAN' },
+      { name: 'Garis Hairline', desc: 'Rapikan tepi dahi & pelipis.', action: 'RAPIKAN' },
+    ];
+  }
+  return [
+    { name: 'Clipper Dasar', desc: 'Ratakan samping & bentuk base fade.', action: 'POTONG' },
+    { name: 'Trimmer Fade', desc: 'Haluskan gradasi belakang & tengkuk.', action: 'POTONG' },
+    { name: 'Gunting Styling', desc: 'Pangkas panjang atas & rapikan.', action: 'POTONG' },
+  ];
+}
+
+function playActionSound(slug: string, round: number, isPerfect: boolean) {
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
+    if (slug === 'hair-wash' || slug === 'hair-styling') {
+      const bufferSize = ctx.sampleRate * 0.18;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = round === 3 ? 'lowpass' : 'bandpass';
+      filter.frequency.value = round === 3 ? 650 : 1400;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.12;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+      return;
+    }
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = isScissor ? 'square' : 'sawtooth';
-    osc.frequency.setValueAtTime(isScissor ? 1200 : isPerfect ? 280 : 165, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(isScissor ? 380 : 105, ctx.currentTime + 0.11);
+    osc.type = round === 3 ? 'square' : 'sawtooth';
+    osc.frequency.setValueAtTime(round === 3 ? 1200 : isPerfect ? 280 : 165, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(round === 3 ? 380 : 105, ctx.currentTime + 0.11);
     gain.gain.setValueAtTime(0.08, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
     osc.connect(gain);
@@ -57,6 +112,7 @@ export default function HaircutMinigame({
   const [hitLabel, setHitLabel] = useState('');
   const rafRef = useRef<number>();
 
+  const steps = getServiceSteps(customer.serviceSlug);
   const baseZoneWidth = Math.max(12, 26 - customer.difficulty * 3) + (hasProClipper ? 8 : 0);
   const targetStart = 50 - baseZoneWidth / 2;
   const targetEnd = 50 + baseZoneWidth / 2;
@@ -88,7 +144,7 @@ export default function HaircutMinigame({
     };
   }, [direction, speed]);
 
-  const handleCut = () => {
+  const handleAction = () => {
     const center = 50;
     const distance = Math.abs(cursor - center);
     const halfZone = baseZoneWidth / 2;
@@ -101,7 +157,7 @@ export default function HaircutMinigame({
     onCutBurst?.(round - 1, roundScore);
 
     if (soundEnabled) {
-      playCutSound(roundScore >= 85, round === 3);
+      playActionSound(customer.serviceSlug, round, roundScore >= 85);
     }
 
     const updated = [...scores, roundScore];
@@ -115,14 +171,22 @@ export default function HaircutMinigame({
     }
   };
 
-  const tool = ROUND_TOOLS[round - 1];
+  const tool = steps[round - 1];
+  const Icon =
+    customer.serviceSlug === 'hair-wash'
+      ? round === 3
+        ? Wind
+        : Droplets
+      : customer.serviceSlug === 'hair-coloring'
+      ? Brush
+      : Scissors;
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-50 flex justify-center p-3 sm:p-4 pointer-events-none">
       <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-slate-900/92 backdrop-blur-md border border-amber-500/40 p-4 text-white shadow-2xl">
         <div className="flex items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Scissors className="text-amber-400 shrink-0" size={18} />
+            <Icon className="text-amber-400 shrink-0" size={18} />
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-bold truncate">
                 {customer.serviceName} · {customer.name}
@@ -164,10 +228,10 @@ export default function HaircutMinigame({
 
         <div className="flex items-center gap-2.5">
           <button
-            onClick={handleCut}
+            onClick={handleAction}
             className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-sm tracking-wide transition"
           >
-            POTONG ({tool.name.toUpperCase()})
+            {tool.action} ({tool.name.toUpperCase()})
           </button>
           <button
             onClick={onCancel}

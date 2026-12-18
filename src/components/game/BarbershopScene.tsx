@@ -9,14 +9,6 @@ import { CustomerNPC, HiredEmployee, TimeOfDay } from '@/types/game';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 
-export interface HairPileItem {
-  id: number;
-  x: number;
-  z: number;
-  scale: number;
-  rot: number;
-}
-
 interface BarbershopSceneProps {
   activeCustomer: CustomerNPC | null;
   queue: CustomerNPC[];
@@ -26,15 +18,15 @@ interface BarbershopSceneProps {
   isCutting?: boolean;
   cutToolIndex?: number;
   cutBurstKey?: number;
-  cutStageProgress?: [number, number, number]; // [sideFade, taperBack, topTrim] 0..1
+  cutStageProgress?: [number, number, number];
   lastReaction?: 'neutral' | 'happy' | 'wince';
   hairPileCount?: number;
-  sweepKey?: number;
   quality?: GraphicsQuality;
+  cameraView?: 'mirror' | 'side';
 }
 
 // ============================================================
-// 1. PROCEDURAL PBR TEXTURES (Wood, Slats, Hair Strands, Sign)
+// 1. PROCEDURAL PBR TEXTURES
 // ============================================================
 function useWoodTexture() {
   return useMemo(() => {
@@ -47,10 +39,8 @@ function useWoodTexture() {
 
     const plankH = 64;
     for (let y = 0; y < 512; y += plankH) {
-      const shade = (y / plankH) % 2 === 0 ? '#a9825a' : '#bc9670';
-      ctx.fillStyle = shade;
+      ctx.fillStyle = (y / plankH) % 2 === 0 ? '#a9825a' : '#bc9670';
       ctx.fillRect(0, y, 512, plankH - 2);
-
       ctx.strokeStyle = 'rgba(72, 44, 20, 0.18)';
       ctx.lineWidth = 1.4;
       for (let g = 0; g < 7; g++) {
@@ -103,11 +93,11 @@ function useHairStrandTexture() {
     canvas.width = 256;
     canvas.height = 256;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#222225';
+    ctx.fillStyle = '#252528';
     ctx.fillRect(0, 0, 256, 256);
 
     for (let x = 0; x < 256; x += 3) {
-      const bright = Math.floor(20 + Math.random() * 45);
+      const bright = Math.floor(22 + Math.random() * 48);
       ctx.strokeStyle = `rgb(${bright},${bright},${bright + 4})`;
       ctx.lineWidth = 1 + Math.random() * 1.4;
       ctx.beginPath();
@@ -155,20 +145,22 @@ function useSignTexture() {
 }
 
 // ============================================================
-// 2. HAIR FALLING PHYSICS + ACCUMULATED FLOOR PILES
+// 2. SERVICE-AWARE HAIR / WATER / FOAM PHYSICS SYSTEM
 // ============================================================
-function HairPhysicsSystem({
+function ServiceParticles({
   position,
   active,
   burstKey,
   pileCount,
   maxParticles,
+  mode,
 }: {
   position: [number, number, number];
   active: boolean;
   burstKey: number;
   pileCount: number;
   maxParticles: number;
+  mode: 'hair' | 'wash' | 'color' | 'style';
 }) {
   const fallingRef = useRef<InstancedMesh>(null);
   const pileRef = useRef<InstancedMesh>(null);
@@ -192,7 +184,6 @@ function HairPhysicsSystem({
     [maxParticles]
   );
 
-  // Deterministically generated floor pile positions around the barber chair
   const piles = useMemo(
     () =>
       Array.from({ length: maxPiles }, (_, i) => {
@@ -200,7 +191,7 @@ function HairPhysicsSystem({
         const radius = 0.25 + ((i * 0.17) % 0.72);
         return {
           x: Math.cos(angle) * radius,
-          z: Math.sin(angle) * radius + 0.12,
+          z: Math.sin(angle) * radius + 0.1,
           rot: i * 1.13,
           sx: 0.045 + (i % 4) * 0.012,
           sz: 0.018 + (i % 3) * 0.008,
@@ -211,53 +202,51 @@ function HairPhysicsSystem({
 
   useEffect(() => {
     if (burstKey === 0) return;
-    particles.forEach((p, idx) => {
-      if (idx % 1 === 0) {
-        p.x = (Math.random() - 0.5) * 0.38;
-        p.y = 1.56 + Math.random() * 0.24;
-        p.z = (Math.random() - 0.5) * 0.34;
-        p.vx = (Math.random() - 0.5) * 0.85;
-        p.vy = 0.3 + Math.random() * 0.45;
-        p.vz = (Math.random() - 0.5) * 0.85;
-        p.rx = Math.random() * Math.PI;
-        p.ry = Math.random() * Math.PI;
-        p.rz = Math.random() * Math.PI;
-        p.alive = true;
-      }
+    particles.forEach((p) => {
+      p.x = (Math.random() - 0.5) * 0.36;
+      p.y = 1.56 + Math.random() * 0.22;
+      p.z = (Math.random() - 0.5) * 0.34;
+      p.vx = (Math.random() - 0.5) * (mode === 'wash' ? 0.65 : 0.85);
+      p.vy = (mode === 'wash' ? 0.5 : 0.28) + Math.random() * 0.4;
+      p.vz = (Math.random() - 0.5) * 0.75;
+      p.rx = Math.random() * Math.PI;
+      p.ry = Math.random() * Math.PI;
+      p.rz = Math.random() * Math.PI;
+      p.alive = true;
     });
-  }, [burstKey, particles]);
+  }, [burstKey, particles, mode]);
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     if (fallingRef.current) {
       particles.forEach((p, i) => {
         if (p.alive) {
-          p.vy -= 3.8 * dt; // Gravity
+          p.vy -= (mode === 'wash' ? 2.4 : 3.8) * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
           p.z += p.vz * dt;
           p.rx += dt * 7;
           p.rz += dt * 5;
           if (p.y <= 0.02) {
-            p.y = 0.02;
-            p.vx = 0;
-            p.vy = 0;
-            p.vz = 0;
             p.alive = false;
+            p.y = -10;
           }
           dummy.position.set(position[0] + p.x, p.y, position[2] + p.z);
           dummy.rotation.set(p.rx, p.ry, p.rz);
-          dummy.scale.set(0.04, 0.01, 0.015);
-        } else if (active && i % 5 === 0) {
-          // Gentle continuous ambient trimming wisps while actively cutting
+          if (mode === 'wash') {
+            dummy.scale.set(0.028, 0.028, 0.028);
+          } else {
+            dummy.scale.set(0.04, 0.01, 0.015);
+          }
+        } else if (active && i % 6 === 0) {
           p.x = (Math.random() - 0.5) * 0.32;
-          p.y = 1.52 + Math.random() * 0.16;
+          p.y = 1.54 + Math.random() * 0.16;
           p.z = (Math.random() - 0.5) * 0.3;
-          p.vx = (Math.random() - 0.5) * 0.35;
-          p.vy = -0.35 - Math.random() * 0.25;
-          p.vz = (Math.random() - 0.5) * 0.35;
+          p.vx = (Math.random() - 0.5) * 0.3;
+          p.vy = -0.3 - Math.random() * 0.25;
+          p.vz = (Math.random() - 0.5) * 0.3;
           p.alive = true;
-          dummy.scale.set(0.025, 0.008, 0.012);
+          dummy.scale.set(0.022, 0.01, 0.014);
         } else {
           dummy.scale.set(0, 0, 0);
         }
@@ -284,11 +273,19 @@ function HairPhysicsSystem({
     }
   });
 
+  const particleColor =
+    mode === 'wash' ? '#bae6fd' : mode === 'color' ? '#f59e0b' : mode === 'style' ? '#e0f2fe' : '#18181b';
+
   return (
     <group>
       <instancedMesh ref={fallingRef} args={[undefined, undefined, maxParticles]}>
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#18181b" roughness={0.9} />
+        {mode === 'wash' ? <sphereGeometry args={[1, 6, 6]} /> : <boxGeometry args={[1, 1, 1]} />}
+        <meshStandardMaterial
+          color={particleColor}
+          transparent={mode === 'wash' || mode === 'style'}
+          opacity={mode === 'wash' ? 0.78 : mode === 'style' ? 0.5 : 1}
+          roughness={mode === 'wash' ? 0.2 : 0.9}
+        />
       </instancedMesh>
       <instancedMesh ref={pileRef} args={[undefined, undefined, maxPiles]}>
         <boxGeometry args={[1, 1, 1]} />
@@ -299,43 +296,63 @@ function HairPhysicsSystem({
 }
 
 // ============================================================
-// 3. DYNAMIC LAYERED HAIR SYSTEM (Reacts live to haircut stages)
+// 3. DYNAMIC HAIR SYSTEM (Changes per exact service & progress!)
 // ============================================================
 function DynamicHair({
-  hairColor,
+  baseHairColor,
   hairStyle,
   hairTex,
-  sideFade,
-  taperBack,
-  topTrim,
+  serviceSlug,
+  stageProgress,
 }: {
-  hairColor: string;
+  baseHairColor: string;
   hairStyle: 'fade' | 'quiff' | 'curly';
   hairTex: THREE.CanvasTexture;
-  sideFade: number; // 0 = full, 1 = clean skin fade
-  taperBack: number; // 0 = full, 1 = crisp tapered nape
-  topTrim: number; // 0 = long, 1 = neat short trimmed
+  serviceSlug: string;
+  stageProgress: [number, number, number];
 }) {
-  const sideScaleY = Math.max(0.32, 1 - sideFade * 0.68);
-  const backScale = Math.max(0.45, 1 - taperBack * 0.55);
-  const topScaleY = Math.max(0.55, 1 - topTrim * 0.45);
-  const sideColor = sideFade > 0.6 ? '#2a2623' : hairColor;
+  const [p1, p2, p3] = stageProgress;
+  const isWash = serviceSlug === 'hair-wash';
+  const isColor = serviceSlug === 'hair-coloring';
+  const isBuzz = serviceSlug === 'buzz-cut';
+  const isStyling = serviceSlug === 'hair-styling';
+
+  // Visibly shift hair color during Hair Coloring!
+  const effectiveColor =
+    isColor && (p1 + p2 + p3) > 0.3
+      ? (p1 + p2 + p3) > 1.8
+        ? '#b45309'
+        : '#78350f'
+      : baseHairColor;
+
+  // Dramatic visible shrinkage per haircut type
+  const sideFade = isWash || isStyling || isColor ? 0 : isBuzz ? Math.max(0.65, p1) : p1;
+  const taperBack = isWash || isStyling || isColor ? 0 : isBuzz ? Math.max(0.7, p2) : p2;
+  const topTrim = isWash || isColor ? 0 : isBuzz ? Math.max(0.72, p3) : isStyling ? -0.15 * p3 : p3;
+
+  const sideScaleY = Math.max(0.24, 1 - sideFade * 0.76);
+  const backScale = Math.max(0.32, 1 - taperBack * 0.68);
+  const topScaleY = Math.max(0.35, 1 - topTrim * 0.6);
+  const sideColor = sideFade > 0.55 ? '#2f2924' : effectiveColor;
+
+  // Shampoo foam bubbles appear during Hair Wash Stage 1 & 2, then rinse away at Stage 3!
+  const showFoam = isWash && (p1 > 0 || p2 > 0) && p3 < 0.7;
 
   return (
     <group>
-      {/* Natural Crown Base (replaces flat helmet sphere) */}
+      {/* Crown */}
       <mesh position={[0, 0.11, -0.02]} scale={[1.01, topScaleY, 1.03]} castShadow>
         <sphereGeometry args={[0.205, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
         <meshStandardMaterial
-          color={hairColor}
+          color={effectiveColor}
           map={hairTex}
           bumpMap={hairTex}
-          bumpScale={0.014}
-          roughness={0.78}
+          bumpScale={0.015}
+          roughness={isStyling ? 0.35 : 0.78}
         />
       </mesh>
 
-      {/* Left & Right Side Hair (Visibly fades down as Stage 1 progresses!) */}
+      {/* Left & Right Side Fade */}
       <mesh position={[-0.175, 0.045, -0.01]} scale={[0.42, sideScaleY, 0.85]} castShadow>
         <sphereGeometry args={[0.145, 14, 12]} />
         <meshStandardMaterial color={sideColor} map={hairTex} roughness={0.85} />
@@ -345,8 +362,8 @@ function DynamicHair({
         <meshStandardMaterial color={sideColor} map={hairTex} roughness={0.85} />
       </mesh>
 
-      {/* Sideburns (shorten on fade) */}
-      {sideFade < 0.85 && (
+      {/* Sideburns */}
+      {sideFade < 0.75 && (
         <>
           <mesh position={[-0.19, -0.025, 0.04]} scale={[1, Math.max(0.2, 1 - sideFade), 1]}>
             <boxGeometry args={[0.024, 0.09, 0.032]} />
@@ -359,56 +376,75 @@ function DynamicHair({
         </>
       )}
 
-      {/* Back Taper / Nape (Visibly tightens during Stage 2!) */}
+      {/* Back Taper / Nape */}
       <mesh position={[0, 0.02, -0.155]} scale={[0.92, backScale, 0.58]} castShadow>
         <sphereGeometry args={[0.175, 16, 12]} />
         <meshStandardMaterial color={sideColor} map={hairTex} roughness={0.85} />
       </mesh>
 
-      {/* Top Layered Strands / Texture (Shortens dynamically during Stage 3!) */}
-      {hairStyle === 'quiff' && (
-        <group position={[0, 0.195 - topTrim * 0.04, 0.06]} scale={[1, topScaleY, 1]}>
+      {/* Top Style (hidden when Buzzed down!) */}
+      {!isBuzz && hairStyle === 'quiff' && (
+        <group position={[0, 0.195 - topTrim * 0.045, 0.06]} scale={[1, topScaleY, 1]}>
           {[-0.09, -0.03, 0.03, 0.09].map((xOff, i) => (
             <RoundedBox
               key={i}
-              args={[0.085, 0.095, 0.19]}
+              args={[0.085, 0.098, 0.19]}
               radius={0.032}
-              position={[xOff, i % 2 === 0 ? 0.015 : 0, i % 2 === 0 ? 0.02 : -0.01]}
-              rotation={[-0.32 + topTrim * 0.15, xOff * 0.6, 0]}
+              position={[xOff, i % 2 === 0 ? 0.016 : 0, i % 2 === 0 ? 0.02 : -0.01]}
+              rotation={[-0.32 + topTrim * 0.18, xOff * 0.6, 0]}
               castShadow
             >
-              <meshStandardMaterial color={hairColor} map={hairTex} roughness={0.75} />
+              <meshStandardMaterial color={effectiveColor} map={hairTex} roughness={isStyling ? 0.32 : 0.75} />
             </RoundedBox>
           ))}
         </group>
       )}
 
-      {hairStyle === 'fade' && (
-        <group position={[0, 0.185 - topTrim * 0.03, 0.05]} scale={[1, topScaleY, 1]}>
+      {!isBuzz && hairStyle === 'fade' && (
+        <group position={[0, 0.185 - topTrim * 0.035, 0.05]} scale={[1, topScaleY, 1]}>
           {[-0.1, -0.04, 0.02, 0.08].map((xOff, i) => (
             <RoundedBox
               key={i}
-              args={[0.08, 0.065, 0.16]}
+              args={[0.08, 0.068, 0.16]}
               radius={0.025}
               position={[xOff, 0, i % 2 === 0 ? 0.015 : -0.01]}
               rotation={[-0.18, 0, 0]}
               castShadow
             >
-              <meshStandardMaterial color={hairColor} map={hairTex} roughness={0.78} />
+              <meshStandardMaterial color={effectiveColor} map={hairTex} roughness={isStyling ? 0.35 : 0.78} />
             </RoundedBox>
           ))}
         </group>
       )}
 
-      {hairStyle === 'curly' && (
-        <group position={[0, 0.18 - topTrim * 0.03, 0.02]} scale={[1, topScaleY, 1]}>
+      {!isBuzz && hairStyle === 'curly' && (
+        <group position={[0, 0.18 - topTrim * 0.035, 0.02]} scale={[1, topScaleY, 1]}>
           {[
             [-0.1, 0.01, 0.04], [-0.03, 0.04, 0.06], [0.05, 0.03, 0.05], [0.11, 0.0, 0.02],
             [-0.08, 0.03, -0.04], [0, 0.05, -0.03], [0.08, 0.02, -0.05],
           ].map(([cx, cy, cz], i) => (
             <mesh key={i} position={[cx, cy, cz]} castShadow>
               <dodecahedronGeometry args={[0.068, 1]} />
-              <meshStandardMaterial color={hairColor} map={hairTex} roughness={0.85} />
+              <meshStandardMaterial color={effectiveColor} map={hairTex} roughness={0.85} />
+            </mesh>
+          ))}
+        </group>
+      )}
+
+      {/* Live Shampoo Foam Bubbles during Hair Wash! */}
+      {showFoam && (
+        <group position={[0, 0.21, 0]}>
+          {[
+            [-0.1, 0.02, 0.05, 0.055],
+            [0.08, 0.03, 0.04, 0.062],
+            [0, 0.055, 0.02, 0.072],
+            [-0.04, 0.04, -0.07, 0.058],
+            [0.07, 0.01, -0.06, 0.05],
+            [0, 0.01, 0.11, 0.045],
+          ].map(([bx, by, bz, br], i) => (
+            <mesh key={i} position={[bx, by, bz]}>
+              <sphereGeometry args={[br, 10, 10]} />
+              <meshStandardMaterial color="#f8fafc" transparent opacity={0.9} roughness={0.2} />
             </mesh>
           ))}
         </group>
@@ -418,7 +454,7 @@ function DynamicHair({
 }
 
 // ============================================================
-// 4. REALISTIC ARTICULATED HUMAN AVATAR (2-Segment Arms + Blink + Expressions)
+// 4. REALISTIC ARTICULATED AVATAR
 // ============================================================
 function RealisticAvatar({
   position,
@@ -428,10 +464,12 @@ function RealisticAvatar({
   hairColor = '#18181b',
   hairStyle = 'fade',
   hairTex,
+  serviceSlug = 'basic-haircut',
   isBarber = false,
   isSeated = false,
   isCaped = false,
   isCutting = false,
+  isPatrolling = false,
   cutToolIndex = 0,
   cutStageProgress = [0, 0, 0],
   lastReaction = 'neutral',
@@ -444,15 +482,18 @@ function RealisticAvatar({
   hairColor?: string;
   hairStyle?: 'fade' | 'quiff' | 'curly';
   hairTex: THREE.CanvasTexture;
+  serviceSlug?: string;
   isBarber?: boolean;
   isSeated?: boolean;
   isCaped?: boolean;
   isCutting?: boolean;
+  isPatrolling?: boolean;
   cutToolIndex?: number;
   cutStageProgress?: [number, number, number];
   lastReaction?: 'neutral' | 'happy' | 'wince';
   rotationY?: number;
 }) {
+  const rootRef = useRef<Group>(null);
   const bodyRef = useRef<Group>(null);
   const headRef = useRef<Group>(null);
   const rightShoulderRef = useRef<Group>(null);
@@ -462,59 +503,65 @@ function RealisticAvatar({
   const leftEyeLidRef = useRef<Mesh>(null);
   const rightEyeLidRef = useRef<Mesh>(null);
 
+  const isWash = serviceSlug === 'hair-wash';
+  const showDryer = isWash && cutToolIndex === 2;
+  const showSpray = isWash && cutToolIndex === 0;
+
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    // Subtle breathing
+
+    // Hired barber patrols/walks around helping when Chair 2 is not bought yet!
+    if (isPatrolling && rootRef.current) {
+      const patrolX = position[0] + Math.sin(t * 0.85) * 1.15;
+      rootRef.current.position.x = patrolX;
+      rootRef.current.rotation.y = Math.cos(t * 0.85) > 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
+
     if (bodyRef.current) {
       bodyRef.current.position.y = (isSeated ? -0.18 : 0) + Math.sin(t * 2.1 + position[0]) * 0.012;
     }
 
-    // Natural eye blinking every ~3.5 seconds
     const blinkCycle = (t + position[0] * 0.7) % 3.6;
     const isBlinking = blinkCycle > 3.46;
     const lidScaleY = isBlinking ? 1.0 : lastReaction === 'wince' ? 0.55 : 0.08;
     if (leftEyeLidRef.current) leftEyeLidRef.current.scale.y = lidScaleY;
     if (rightEyeLidRef.current) rightEyeLidRef.current.scale.y = lidScaleY;
 
-    // Articulated 2-segment barber arms targeting customer's head WITHOUT clipping
     if (isBarber && isCutting) {
-      const targetHeight = cutToolIndex === 2 ? -1.38 : cutToolIndex === 1 ? -1.05 : -1.16;
+      const targetHeight = cutToolIndex === 2 ? -1.32 : cutToolIndex === 1 ? -1.08 : -1.18;
       if (rightShoulderRef.current) {
-        rightShoulderRef.current.rotation.x = targetHeight + Math.sin(t * 11) * 0.09;
+        rightShoulderRef.current.rotation.x = targetHeight + Math.sin(t * 10) * 0.08;
         rightShoulderRef.current.rotation.z = -0.18 + Math.sin(t * 3.8) * 0.14;
       }
       if (rightElbowRef.current) {
-        rightElbowRef.current.rotation.x = -0.58 + Math.cos(t * 11) * 0.12;
+        rightElbowRef.current.rotation.x = -0.58 + Math.cos(t * 10) * 0.12;
       }
       if (leftShoulderRef.current) {
         leftShoulderRef.current.rotation.x = -0.78 + Math.sin(t * 2.2) * 0.06;
         leftShoulderRef.current.rotation.z = 0.22;
       }
-      if (leftElbowRef.current) {
-        leftElbowRef.current.rotation.x = -0.62;
-      }
+      if (leftElbowRef.current) leftElbowRef.current.rotation.x = -0.62;
+    } else if (isBarber && isPatrolling) {
+      if (rightShoulderRef.current) rightShoulderRef.current.rotation.set(Math.sin(t * 5) * 0.3, 0, -0.08);
+      if (leftShoulderRef.current) leftShoulderRef.current.rotation.set(-Math.sin(t * 5) * 0.3, 0, 0.08);
     } else if (isBarber) {
       if (rightShoulderRef.current) rightShoulderRef.current.rotation.set(Math.sin(t * 1.4) * 0.05, 0, -0.1);
       if (rightElbowRef.current) rightElbowRef.current.rotation.set(-0.22, 0, 0);
       if (leftShoulderRef.current) leftShoulderRef.current.rotation.set(-Math.sin(t * 1.4) * 0.05, 0, 0.1);
       if (leftElbowRef.current) leftElbowRef.current.rotation.set(-0.22, 0, 0);
-    } else if (isSeated && isCaped) {
-      // Customer head reacts naturally during haircut
-      if (headRef.current) {
-        headRef.current.rotation.y = Math.sin(t * 1.3) * 0.12;
-        headRef.current.rotation.x = lastReaction === 'wince' ? 0.14 : 0.04;
-      }
+    } else if (isSeated && isCaped && headRef.current) {
+      headRef.current.rotation.y = Math.sin(t * 1.3) * 0.1;
+      headRef.current.rotation.x = lastReaction === 'wince' ? 0.14 : 0.03;
     } else if (headRef.current && isSeated) {
-      headRef.current.rotation.y = Math.sin(t * 1.1 + position[0]) * 0.2;
+      headRef.current.rotation.y = Math.sin(t * 1.1 + position[0]) * 0.18;
     }
   });
 
   const browTilt = lastReaction === 'wince' ? 0.28 : lastReaction === 'happy' ? -0.1 : 0;
 
   return (
-    <group position={position} rotation={[0, rotationY, 0]}>
+    <group ref={rootRef} position={position} rotation={[0, rotationY, 0]}>
       <group ref={bodyRef}>
-        {/* Legs & Shoes */}
         {!isSeated ? (
           <>
             <RoundedBox args={[0.15, 0.56, 0.16]} radius={0.05} position={[-0.11, 0.34, 0]} castShadow>
@@ -553,13 +600,10 @@ function RealisticAvatar({
           </>
         )}
 
-        {/* Anatomically Tapered Torso (broader shoulders, narrower waist) */}
         <mesh position={[0, 0.94, 0]} scale={[1.15, 1, 0.68]} castShadow>
           <cylinderGeometry args={[0.23, 0.18, 0.62, 16]} />
           <meshStandardMaterial color={isCaped ? '#1e293b' : shirtColor} roughness={0.68} />
         </mesh>
-
-        {/* Rounded Shoulders */}
         <mesh position={[-0.24, 1.19, 0]} castShadow>
           <sphereGeometry args={[0.085, 12, 12]} />
           <meshStandardMaterial color={isCaped ? '#1e293b' : shirtColor} roughness={0.68} />
@@ -568,14 +612,11 @@ function RealisticAvatar({
           <sphereGeometry args={[0.085, 12, 12]} />
           <meshStandardMaterial color={isCaped ? '#1e293b' : shirtColor} roughness={0.68} />
         </mesh>
-
-        {/* Neck & Collar Ring */}
         <mesh position={[0, 1.29, 0]} castShadow>
           <cylinderGeometry args={[0.068, 0.082, 0.14, 14]} />
           <meshStandardMaterial color={skinColor} roughness={0.58} />
         </mesh>
 
-        {/* Barber Leather Apron */}
         {isBarber && (
           <group>
             <RoundedBox args={[0.38, 0.56, 0.32]} radius={0.04} position={[0, 0.8, 0.015]} castShadow>
@@ -587,7 +628,6 @@ function RealisticAvatar({
           </group>
         )}
 
-        {/* Barber Cape — Covers shoulders cleanly so ZERO shirt clipping! */}
         {isCaped && (
           <group>
             <mesh position={[0, 1.24, 0]}>
@@ -601,7 +641,6 @@ function RealisticAvatar({
           </group>
         )}
 
-        {/* Left 2-Segment Articulated Arm */}
         <group ref={leftShoulderRef} position={[-0.27, 1.18, 0]} visible={!isCaped}>
           <RoundedBox args={[0.11, 0.28, 0.11]} radius={0.045} position={[0, -0.12, 0]} castShadow>
             <meshStandardMaterial color={shirtColor} roughness={0.65} />
@@ -610,14 +649,12 @@ function RealisticAvatar({
             <RoundedBox args={[0.092, 0.25, 0.092]} radius={0.04} position={[0, -0.11, 0]} castShadow>
               <meshStandardMaterial color={skinColor} roughness={0.58} />
             </RoundedBox>
-            {/* Palm & Thumb */}
             <RoundedBox args={[0.078, 0.085, 0.05]} radius={0.02} position={[0, -0.26, 0.01]}>
               <meshStandardMaterial color={skinColor} roughness={0.58} />
             </RoundedBox>
           </group>
         </group>
 
-        {/* Right 2-Segment Articulated Arm + Realistic Tool */}
         <group ref={rightShoulderRef} position={[0.27, 1.18, 0]} visible={!isCaped}>
           <RoundedBox args={[0.11, 0.28, 0.11]} radius={0.045} position={[0, -0.12, 0]} castShadow>
             <meshStandardMaterial color={shirtColor} roughness={0.65} />
@@ -630,11 +667,30 @@ function RealisticAvatar({
               <meshStandardMaterial color={skinColor} roughness={0.58} />
             </RoundedBox>
 
-            {/* Barber Tool held directly in hand */}
-            {isBarber && (
+            {isBarber && !isPatrolling && (
               <group position={[0, -0.29, 0.09]} rotation={[Math.PI / 2, 0, 0]}>
-                {cutToolIndex === 2 ? (
-                  /* Gunting Baja */
+                {showDryer ? (
+                  <group>
+                    <RoundedBox args={[0.08, 0.18, 0.08]} radius={0.02}>
+                      <meshStandardMaterial color="#111827" metalness={0.5} roughness={0.28} />
+                    </RoundedBox>
+                    <mesh position={[0, 0.11, 0]}>
+                      <cylinderGeometry args={[0.032, 0.042, 0.06, 12]} />
+                      <meshStandardMaterial color="#ef4444" />
+                    </mesh>
+                  </group>
+                ) : showSpray ? (
+                  <group>
+                    <mesh>
+                      <cylinderGeometry args={[0.04, 0.04, 0.15, 10]} />
+                      <meshStandardMaterial color="#38bdf8" roughness={0.2} />
+                    </mesh>
+                    <mesh position={[0, 0.1, 0]}>
+                      <boxGeometry args={[0.04, 0.04, 0.07]} />
+                      <meshStandardMaterial color="#f8fafc" />
+                    </mesh>
+                  </group>
+                ) : cutToolIndex === 2 && !isWash ? (
                   <group>
                     <mesh position={[-0.018, 0.11, 0]} rotation={[0, 0, 0.16]}>
                       <boxGeometry args={[0.014, 0.22, 0.01]} />
@@ -646,7 +702,6 @@ function RealisticAvatar({
                     </mesh>
                   </group>
                 ) : (
-                  /* Cordless Clipper / Gold Trimmer */
                   <group>
                     <RoundedBox args={[0.068, 0.175, 0.05]} radius={0.018} castShadow>
                       <meshStandardMaterial
@@ -666,18 +721,15 @@ function RealisticAvatar({
           </group>
         </group>
 
-        {/* Anatomically Sculpted Head (slightly elongated oval + tapered jaw) */}
         <group ref={headRef} position={[0, 1.53, 0]}>
           <mesh scale={[0.92, 1.07, 0.98]} castShadow>
             <sphereGeometry args={[0.195, 24, 22]} />
             <meshStandardMaterial color={skinColor} roughness={0.52} />
           </mesh>
-          {/* Tapered Jaw / Chin */}
           <mesh position={[0, -0.11, 0.045]} scale={[0.82, 0.72, 0.78]} castShadow>
             <sphereGeometry args={[0.14, 16, 14]} />
             <meshStandardMaterial color={skinColor} roughness={0.52} />
           </mesh>
-          {/* Ears */}
           <mesh position={[-0.18, 0, -0.01]}>
             <sphereGeometry args={[0.04, 10, 10]} />
             <meshStandardMaterial color={skinColor} roughness={0.55} />
@@ -687,7 +739,6 @@ function RealisticAvatar({
             <meshStandardMaterial color={skinColor} roughness={0.55} />
           </mesh>
 
-          {/* Realistic Eyes (Sclera + Iris + Eyelid Blink) */}
           {[-0.064, 0.064].map((ex, i) => (
             <group key={i} position={[ex, 0.02, 0.168]}>
               <mesh>
@@ -709,7 +760,6 @@ function RealisticAvatar({
             </group>
           ))}
 
-          {/* Expressive Eyebrows */}
           <mesh position={[-0.064, 0.065, 0.175]} rotation={[0, 0, -browTilt]}>
             <boxGeometry args={[0.058, 0.012, 0.014]} />
             <meshStandardMaterial color={hairColor} />
@@ -719,26 +769,28 @@ function RealisticAvatar({
             <meshStandardMaterial color={hairColor} />
           </mesh>
 
-          {/* Nose Bridge */}
           <mesh position={[0, -0.02, 0.195]} rotation={[0.25, 0, 0]}>
             <boxGeometry args={[0.032, 0.062, 0.038]} />
             <meshStandardMaterial color={skinColor} roughness={0.52} />
           </mesh>
 
-          {/* Reactive Mouth */}
-          <mesh position={[0, -0.088, 0.168]} rotation={[0, 0, lastReaction === 'happy' ? 0 : 0]}>
-            <boxGeometry args={[lastReaction === 'happy' ? 0.072 : 0.058, lastReaction === 'happy' ? 0.018 : 0.011, 0.014]} />
+          <mesh position={[0, -0.088, 0.168]}>
+            <boxGeometry
+              args={[
+                lastReaction === 'happy' ? 0.072 : 0.058,
+                lastReaction === 'happy' ? 0.018 : 0.011,
+                0.014,
+              ]}
+            />
             <meshStandardMaterial color={lastReaction === 'happy' ? '#991b1b' : '#7f1d1d'} roughness={0.45} />
           </mesh>
 
-          {/* Dynamic Layered Hair System */}
           <DynamicHair
-            hairColor={hairColor}
+            baseHairColor={hairColor}
             hairStyle={hairStyle}
             hairTex={hairTex}
-            sideFade={isCaped ? cutStageProgress[0] : 0.35}
-            taperBack={isCaped ? cutStageProgress[1] : 0.3}
-            topTrim={isCaped ? cutStageProgress[2] : 0}
+            serviceSlug={isCaped ? serviceSlug : 'basic-haircut'}
+            stageProgress={isCaped ? cutStageProgress : [0.35, 0.3, 0]}
           />
         </group>
       </group>
@@ -747,24 +799,40 @@ function RealisticAvatar({
 }
 
 // ============================================================
-// 5. CAMERA RIG & PROPS
+// 5. CAMERA RIG (Mirror POV looks straight at customer's face & barber!)
 // ============================================================
-function CameraRig({ isCutting, chairCount }: { isCutting: boolean; chairCount: number }) {
+function CameraRig({
+  isCutting,
+  chairCount,
+  cameraView,
+}: {
+  isCutting: boolean;
+  chairCount: number;
+  cameraView: 'mirror' | 'side';
+}) {
   const { camera } = useThree();
   const targetPos = useRef(new THREE.Vector3());
 
   useFrame(() => {
     if (isCutting) {
       const focusX = chairCount === 2 ? -1.45 : 0;
-      targetPos.current.set(focusX + 1.55, 2.3, 0.25);
-      camera.position.lerp(targetPos.current, 0.065);
-      camera.lookAt(focusX, 1.38, -2.0);
+      if (cameraView === 'mirror') {
+        // Sudut pandang Cermin: menghadap lurus ke wajah pelanggan + tukang cukur di belakangnya!
+        targetPos.current.set(focusX + 0.55, 2.02, -3.55);
+      } else {
+        targetPos.current.set(focusX + 2.05, 2.28, -2.05);
+      }
+      camera.position.lerp(targetPos.current, 0.08);
+      camera.lookAt(focusX, 1.48, -1.9);
     }
   });
 
   return null;
 }
 
+// ============================================================
+// 6. FURNITURE & PROPS (Chairs now face the mirror at z = -4!)
+// ============================================================
 function BarberPole({ position }: { position: [number, number, number] }) {
   const ref = useRef<Group>(null);
   useFrame((_, delta) => {
@@ -821,8 +889,9 @@ function PendantLamp({ position, isOn }: { position: [number, number, number]; i
 }
 
 function BarberChair({ position }: { position: [number, number, number] }) {
+  /* Rotated Math.PI so customer sits FACING the mirror wall at z = -4! */
   return (
-    <group position={position}>
+    <group position={position} rotation={[0, Math.PI, 0]}>
       <mesh position={[0, 0.06, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.52, 0.58, 0.12, 24]} />
         <meshStandardMaterial color="#94a3b8" metalness={0.92} roughness={0.18} />
@@ -901,7 +970,7 @@ function PottedPlant({ position }: { position: [number, number, number] }) {
 }
 
 // ============================================================
-// 6. MAIN SCENE EXPORT
+// 7. MAIN SCENE
 // ============================================================
 export default function BarbershopScene({
   activeCustomer,
@@ -916,6 +985,7 @@ export default function BarbershopScene({
   lastReaction = 'neutral',
   hairPileCount = 0,
   quality = 'high',
+  cameraView = 'mirror',
 }: BarbershopSceneProps) {
   const woodTex = useWoodTexture();
   const wallTex = useWallSlatTexture();
@@ -934,9 +1004,19 @@ export default function BarbershopScene({
     (e) => e.role === 'junior_barber' || e.role === 'senior_barber' || e.role === 'master_barber'
   );
 
+  const svcSlug = activeCustomer?.serviceSlug ?? 'basic-haircut';
+  const particleMode: 'hair' | 'wash' | 'color' | 'style' =
+    svcSlug === 'hair-wash'
+      ? 'wash'
+      : svcSlug === 'hair-coloring'
+      ? 'color'
+      : svcSlug === 'hair-styling'
+      ? 'style'
+      : 'hair';
+
   const isLampOn = timeOfDay === 'evening' || timeOfDay === 'night' || hasLedMirror;
   const ambientIntensity =
-    timeOfDay === 'morning' ? 0.65 : timeOfDay === 'afternoon' ? 0.78 : timeOfDay === 'evening' ? 0.5 : 0.35;
+    timeOfDay === 'morning' ? 0.68 : timeOfDay === 'afternoon' ? 0.8 : timeOfDay === 'evening' ? 0.52 : 0.36;
   const lightColor =
     timeOfDay === 'morning' ? '#fef3c7' : timeOfDay === 'afternoon' ? '#ffffff' : timeOfDay === 'evening' ? '#fdba74' : '#bfdbfe';
 
@@ -956,23 +1036,19 @@ export default function BarbershopScene({
           castShadow={shadowsEnabled}
           shadow-mapSize={quality === 'ultra' ? [2048, 2048] : [1024, 1024]}
         />
-        {/* Rim light for realistic character separation */}
-        <directionalLight position={[-6, 4, -5]} intensity={0.45} color="#93c5fd" />
+        <directionalLight position={[-6, 4, -5]} intensity={0.48} color="#93c5fd" />
         <pointLight position={[0, 3.3, -1.6]} intensity={isLampOn ? 2.1 : 0.9} distance={8} color="#fde68a" />
 
-        {/* Floor */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[10, 8]} />
           <meshStandardMaterial map={woodTex} roughness={0.58} metalness={0.04} />
         </mesh>
 
-        {/* Barber Mat */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, -1.85]} receiveShadow>
           <planeGeometry args={[6.4, 2.7]} />
           <meshStandardMaterial color="#1f2937" roughness={0.94} />
         </mesh>
 
-        {/* Back Wall & Baseboard */}
         <mesh position={[0, 2, -4]} receiveShadow>
           <boxGeometry args={[10, 4, 0.25]} />
           <meshStandardMaterial map={wallTex} roughness={0.76} />
@@ -986,17 +1062,15 @@ export default function BarbershopScene({
           <meshStandardMaterial color="#2c3545" roughness={0.82} />
         </mesh>
 
-        {/* Signboard */}
         <mesh position={[0, 3.42, -3.83]}>
           <planeGeometry args={[3.4, 0.82]} />
           <meshStandardMaterial map={signTex} emissive="#f59e0b" emissiveIntensity={0.25} />
         </mesh>
 
-        {/* Pendant Lamps */}
         <PendantLamp position={[-1.45, 3.45, -1.8]} isOn={isLampOn} />
         <PendantLamp position={[1.45, 3.45, -1.8]} isOn={isLampOn} />
 
-        {/* Mirrors + Vanity Shelves (with Hair Dryer, Towel, Spray Bottle, Pomade) */}
+        {/* Mirrors & Vanity Shelves */}
         {Array.from({ length: chairCount }).map((_, i) => {
           const xPos = chairCount === 2 ? (i === 0 ? -1.45 : 1.45) : 0;
           return (
@@ -1011,21 +1085,18 @@ export default function BarbershopScene({
               </mesh>
               <mesh position={[0, 0, 0.04]}>
                 <boxGeometry args={[1.82, 1.44, 0.04]} />
-                <meshStandardMaterial color="#e2e8f0" metalness={0.94} roughness={0.05} />
+                <meshStandardMaterial color="#cbd5e1" metalness={0.96} roughness={0.04} />
               </mesh>
               <RoundedBox args={[1.95, 0.1, 0.36]} radius={0.02} position={[0, -0.92, 0.18]} castShadow>
                 <meshStandardMaterial color="#451a03" roughness={0.48} />
               </RoundedBox>
-              {/* Spray bottle */}
               <mesh position={[-0.72, -0.78, 0.18]}>
                 <cylinderGeometry args={[0.042, 0.042, 0.18, 10]} />
                 <meshStandardMaterial color="#38bdf8" roughness={0.25} />
               </mesh>
-              {/* Folded Towel */}
               <RoundedBox args={[0.28, 0.08, 0.18]} radius={0.02} position={[-0.36, -0.83, 0.18]}>
                 <meshStandardMaterial color="#f8fafc" roughness={0.9} />
               </RoundedBox>
-              {/* Hair Dryer */}
               <group position={[0.35, -0.82, 0.16]} rotation={[0, 0.4, 0]}>
                 <RoundedBox args={[0.16, 0.075, 0.075]} radius={0.02}>
                   <meshStandardMaterial color="#111827" metalness={0.5} roughness={0.3} />
@@ -1035,7 +1106,6 @@ export default function BarbershopScene({
                   <meshStandardMaterial color="#1f2937" />
                 </mesh>
               </group>
-              {/* Pomade Jar */}
               <mesh position={[0.72, -0.82, 0.18]}>
                 <cylinderGeometry args={[0.06, 0.06, 0.09, 12]} />
                 <meshStandardMaterial color="#f59e0b" metalness={0.35} roughness={0.3} />
@@ -1044,52 +1114,76 @@ export default function BarbershopScene({
           );
         })}
 
-        {/* AC Split Upgrade */}
         {hasAc && (
           <RoundedBox args={[1.9, 0.42, 0.32]} radius={0.06} position={[3.35, 3.25, -3.7]} castShadow>
             <meshStandardMaterial color="#f8fafc" roughness={0.28} />
           </RoundedBox>
         )}
 
-        {/* Barber Chairs */}
+        {/* Barber Chairs — ALL FACING THE MIRROR */}
         {Array.from({ length: chairCount }).map((_, i) => {
           const xPos = chairCount === 2 ? (i === 0 ? -1.45 : 1.45) : 0;
           return <BarberChair key={i} position={[xPos, 0, -2.0]} />;
         })}
 
-        {/* Player Barber (cleanly positioned behind-right of active customer, NO clipping) */}
+        {/* Player Barber (stands BEHIND customer facing the mirror!) */}
         <RealisticAvatar
           position={
             isCutting
-              ? [activeChairX + 0.62, 0, -2.42]
-              : [chairCount === 2 ? -2.35 : 0.96, 0, -2.0]
+              ? [activeChairX + 0.25, 0, -1.28]
+              : [chairCount === 2 ? -2.35 : 0.96, 0, -1.9]
           }
-          rotationY={isCutting ? -1.18 : -0.45}
+          rotationY={Math.PI}
           shirtColor="#f59e0b"
           hairStyle="quiff"
           hairTex={hairTex}
+          serviceSlug={svcSlug}
           isBarber
           isCutting={isCutting}
           cutToolIndex={cutToolIndex}
         />
 
-        {/* Extra Hired Barber */}
-        {extraBarber && chairCount === 2 && (
+        {/* Hired Barber — ACTIVELY WORKS in Chair 2 (or patrols floor if only 1 chair!) */}
+        {extraBarber && chairCount === 2 ? (
+          <>
+            <RealisticAvatar
+              position={[1.7, 0, -1.28]}
+              rotationY={Math.PI}
+              shirtColor={extraBarber.shirtColor}
+              hairTex={hairTex}
+              isBarber
+              isCutting
+              cutToolIndex={0}
+            />
+            <RealisticAvatar
+              position={[1.45, 0.18, -2.04]}
+              rotationY={Math.PI}
+              shirtColor="#0ea5e9"
+              hairTex={hairTex}
+              isSeated
+              isCaped
+              hairStyle="fade"
+              cutStageProgress={[0.5, 0.4, 0.2]}
+            />
+          </>
+        ) : extraBarber ? (
           <RealisticAvatar
-            position={[2.35, 0, -2.0]}
-            rotationY={-0.6}
+            position={[0.4, 0, 0.55]}
             shirtColor={extraBarber.shirtColor}
             hairTex={hairTex}
             isBarber
+            isPatrolling
           />
-        )}
+        ) : null}
 
-        {/* Active Customer Seated with Dynamic Hair & Cape */}
+        {/* Active Customer Seated FACING THE MIRROR */}
         {activeCustomer && (
           <RealisticAvatar
-            position={[activeChairX, 0.18, -1.96]}
+            position={[activeChairX, 0.18, -2.04]}
+            rotationY={Math.PI}
             shirtColor={activeCustomer.shirtColor}
             hairTex={hairTex}
+            serviceSlug={svcSlug}
             isSeated
             isCaped
             hairStyle={
@@ -1104,16 +1198,17 @@ export default function BarbershopScene({
           />
         )}
 
-        {/* Falling Hair Physics + Accumulated Floor Piles */}
-        <HairPhysicsSystem
-          position={[activeChairX, 0, -1.96]}
+        {/* Service-Aware Particles (Hair / Water / Color / Spray) */}
+        <ServiceParticles
+          position={[activeChairX, 0, -2.04]}
           active={isCutting}
           burstKey={cutBurstKey}
           pileCount={hairPileCount}
           maxParticles={maxParticles}
+          mode={particleMode}
         />
 
-        {/* Waiting Area Sofa */}
+        {/* Waiting Sofa */}
         <group position={[-2.6, 0, 2.2]}>
           <RoundedBox args={[3.4, 0.48, 0.94]} radius={0.09} position={[0, 0.28, 0]} castShadow>
             <meshStandardMaterial color={hasLeatherSofa ? '#7c2d12' : '#475569'} roughness={hasLeatherSofa ? 0.35 : 0.8} />
@@ -1129,7 +1224,6 @@ export default function BarbershopScene({
           </RoundedBox>
         </group>
 
-        {/* Queued Customers Seated on Sofa */}
         {queue.slice(0, 3).map((npc, i) => (
           <RealisticAvatar
             key={npc.id}
@@ -1142,7 +1236,6 @@ export default function BarbershopScene({
           />
         ))}
 
-        {/* Cashier Counter & Hired Cashier */}
         <CashierCounter position={[3.0, 0, 2.1]} />
         {hasCashier && (
           <RealisticAvatar
@@ -1153,11 +1246,10 @@ export default function BarbershopScene({
           />
         )}
 
-        {/* Props */}
         <BarberPole position={[4.25, 0, -3.35]} />
         <PottedPlant position={[-4.2, 0, -3.15]} />
 
-        <CameraRig isCutting={isCutting} chairCount={chairCount} />
+        <CameraRig isCutting={isCutting} chairCount={chairCount} cameraView={cameraView} />
         <ContactShadows position={[0, 0.01, 0]} opacity={0.42} scale={12} blur={2} />
         <OrbitControls
           enabled={!isCutting}
@@ -1170,7 +1262,7 @@ export default function BarbershopScene({
 
       {isCutting && (
         <div className="pointer-events-none absolute top-3 left-3 px-3 py-1 rounded-full bg-amber-500/95 text-slate-950 text-xs font-black tracking-wide shadow">
-          LIVE VIEW: {cutToolIndex === 0 ? 'SIDE FADE' : cutToolIndex === 1 ? 'TRIMMER TAPER' : 'TOP SCISSOR'}
+          {cameraView === 'mirror' ? 'POV CERMIN' : 'POV SAMPING'} · {activeCustomer?.serviceName.toUpperCase()}
         </div>
       )}
     </div>

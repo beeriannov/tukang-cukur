@@ -21,6 +21,7 @@ import {
   Trophy,
   RotateCcw,
   Brush,
+  Camera,
 } from 'lucide-react';
 import { useGameStore } from '@/store/useGameStore';
 import HaircutMinigame from '@/components/game/HaircutMinigame';
@@ -110,6 +111,7 @@ export default function GamePage() {
   const [lastReaction, setLastReaction] = useState<'neutral' | 'happy' | 'wince'>('neutral');
   const [hairPileCount, setHairPileCount] = useState(0);
   const [quality, setQuality] = useState<GraphicsQuality>('high');
+  const [cameraView, setCameraView] = useState<'mirror' | 'side'>('mirror');
 
   useEffect(() => {
     setMounted(true);
@@ -153,10 +155,14 @@ export default function GamePage() {
 
   const handleCutBurst = (stageIdx: number, score: number) => {
     setCutBurstKey((k) => k + 1);
-    setHairPileCount((c) => Math.min(80, c + 12));
+    const slug = activeCustomer?.serviceSlug ?? '';
+    // Only pile up hair clippings on actual cutting services (NOT hair-wash / styling / coloring!)
+    if (slug !== 'hair-wash' && slug !== 'hair-styling' && slug !== 'hair-coloring') {
+      setHairPileCount((c) => Math.min(80, c + 12));
+    }
     setCutStageProgress((prev) => {
       const next: [number, number, number] = [...prev];
-      next[stageIdx] = Math.min(1, Math.max(0.4, score / 100));
+      next[stageIdx] = Math.min(1, Math.max(0.45, score / 100));
       return next;
     });
     setLastReaction(score >= 70 ? 'happy' : 'wince');
@@ -217,7 +223,6 @@ export default function GamePage() {
   return (
     <main className="min-h-screen bg-slate-950 text-white px-3 pt-3 pb-6 sm:px-5 sm:pt-4">
       <div className="max-w-6xl mx-auto space-y-3">
-        {/* Compact HUD */}
         <header className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 flex items-center gap-2.5">
             <Wallet className="text-emerald-400 shrink-0" size={17} />
@@ -272,7 +277,6 @@ export default function GamePage() {
           </div>
         </header>
 
-        {/* Navigation Tabs */}
         <nav className="flex gap-2 overflow-x-auto pb-1">
           {[
             { id: 'studio', label: 'Studio 3D', icon: Scissors },
@@ -301,7 +305,6 @@ export default function GamePage() {
           })}
         </nav>
 
-        {/* Tab: Studio 3D */}
         {activeTab === 'studio' && (
           <div className="space-y-3">
             <BarbershopScene
@@ -317,6 +320,7 @@ export default function GamePage() {
               lastReaction={lastReaction}
               hairPileCount={hairPileCount}
               quality={quality}
+              cameraView={cameraView}
             />
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-slate-900 border border-slate-800 p-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -339,6 +343,12 @@ export default function GamePage() {
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold border border-slate-700"
                 >
                   <Brush size={14} className="text-amber-300" /> Sapu ({hairPileCount})
+                </button>
+                <button
+                  onClick={() => setCameraView((v) => (v === 'mirror' ? 'side' : 'mirror'))}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700"
+                >
+                  <Camera size={14} className="text-sky-300" /> {cameraView === 'mirror' ? 'POV Cermin' : 'POV Samping'}
                 </button>
                 <button
                   onClick={() => setAutoQueue((v) => !v)}
@@ -367,7 +377,6 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* Tab: Misi */}
         {activeTab === 'missions' && (
           <div className="grid gap-3">
             {missions.map((m) => {
@@ -412,7 +421,6 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* Tab: Upgrades */}
         {activeTab === 'upgrades' && (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {UPGRADES_CATALOG.map((item) => {
@@ -457,7 +465,6 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* Tab: Karyawan */}
         {activeTab === 'employees' && (
           <div className="space-y-4">
             <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
@@ -547,7 +554,6 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* Tab: Cabang */}
         {activeTab === 'branches' && (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {BRANCHES_CATALOG.map((branch) => {
@@ -596,7 +602,6 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* Tab: Karier & Achievement */}
         {activeTab === 'career' && (
           <div className="space-y-4">
             <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -637,7 +642,6 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* Tab: Riwayat Kas */}
         {activeTab === 'finance' && (
           <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
             <h3 className="font-bold mb-3">Riwayat Kas Terbaru</h3>
