@@ -77,6 +77,8 @@ export default function GamePage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('studio');
   const [autoQueue, setAutoQueue] = useState(true);
   const [lastFeedback, setLastFeedback] = useState('');
+  const [cutToolIndex, setCutToolIndex] = useState(0);
+  const [cutBurstKey, setCutBurstKey] = useState(0);
 
   useEffect(() => {
     setMounted(true);
@@ -158,44 +160,42 @@ export default function GamePage() {
     }, 0);
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white p-3 sm:p-5">
-      <div className="max-w-6xl mx-auto space-y-4">
-        {/* Compact Responsive HUD (fixed truncation & wrapping) */}
-        <header className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-          <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2.5 flex items-center gap-2.5">
-            <Wallet className="text-emerald-400 shrink-0" size={18} />
+    <main className="min-h-screen bg-slate-950 text-white px-3 pt-3 pb-6 sm:px-5 sm:pt-4">
+      <div className="max-w-6xl mx-auto space-y-3">
+        {/* Compact HUD */}
+        <header className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 flex items-center gap-2.5">
+            <Wallet className="text-emerald-400 shrink-0" size={17} />
             <div className="min-w-0">
-              <p className="text-[11px] text-slate-400 leading-none mb-1">Saldo</p>
-              <p className="font-bold text-sm truncate">Rp{balance.toLocaleString('id-ID')}</p>
+              <p className="text-[10px] text-slate-400 leading-none mb-0.5">Saldo</p>
+              <p className="font-bold text-xs sm:text-sm truncate">Rp{balance.toLocaleString('id-ID')}</p>
             </div>
           </div>
 
-          <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2.5 flex items-center gap-2.5">
-            <Award className="text-amber-400 shrink-0" size={18} />
+          <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 flex items-center gap-2.5">
+            <Award className="text-amber-400 shrink-0" size={17} />
             <div className="w-full min-w-0">
-              <p className="text-[11px] text-slate-400 leading-none mb-1 truncate">
-                {careerTitle}
-              </p>
-              <p className="font-bold text-sm leading-tight">Lv.{level} · {xp} XP</p>
+              <p className="text-[10px] text-slate-400 leading-none mb-0.5 truncate">{careerTitle}</p>
+              <p className="font-bold text-xs sm:text-sm leading-tight">Lv.{level} · {xp} XP</p>
               <div className="h-1 w-full bg-slate-800 rounded-full mt-1 overflow-hidden">
                 <div className="h-full bg-amber-400 transition-all" style={{ width: `${xpProgressPct}%` }} />
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2.5 flex items-center gap-2.5">
-            <Star className="text-sky-400 shrink-0" size={18} />
+          <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 flex items-center gap-2.5">
+            <Star className="text-sky-400 shrink-0" size={17} />
             <div className="min-w-0">
-              <p className="text-[11px] text-slate-400 leading-none mb-1">Reputasi / Tim</p>
-              <p className="font-bold text-sm">{reputation} · {employees.length} Staf</p>
+              <p className="text-[10px] text-slate-400 leading-none mb-0.5">Reputasi / Tim</p>
+              <p className="font-bold text-xs sm:text-sm">{reputation} · {employees.length} Staf</p>
             </div>
           </div>
 
-          <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2">
+          <div className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <Clock className="text-amber-300 shrink-0" size={17} />
+              <Clock className="text-amber-300 shrink-0" size={16} />
               <div className="min-w-0">
-                <p className="text-[11px] text-slate-400 leading-none mb-1">Hari {inGameDay} · {TIME_LABELS[timeOfDay]}</p>
+                <p className="text-[10px] text-slate-400 leading-none mb-0.5">Hari {inGameDay} · {TIME_LABELS[timeOfDay]}</p>
                 <p className="font-bold text-xs truncate">Rp{dailyRevenue.toLocaleString('id-ID')}</p>
               </div>
             </div>
@@ -234,13 +234,13 @@ export default function GamePage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as ActiveTab)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition ${
                   active
                     ? 'bg-amber-500 text-slate-950 border-amber-400'
                     : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
                 }`}
               >
-                <Icon size={15} /> {tab.label}
+                <Icon size={14} /> {tab.label}
               </button>
             );
           })}
@@ -255,8 +255,11 @@ export default function GamePage() {
               installedUpgrades={installedUpgrades}
               employees={employees}
               timeOfDay={timeOfDay}
+              isCutting={isMinigameOpen && !!activeCustomer}
+              cutToolIndex={cutToolIndex}
+              cutBurstKey={cutBurstKey}
             />
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-slate-900 border border-slate-800 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => spawnCustomer(createRandomCustomer())}
@@ -377,7 +380,7 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* Tab: Karyawan (Phase 3) */}
+        {/* Tab: Karyawan */}
         {activeTab === 'employees' && (
           <div className="space-y-4">
             <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
@@ -467,7 +470,7 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* Tab: Ekspansi Cabang (Phase 3) */}
+        {/* Tab: Cabang */}
         {activeTab === 'branches' && (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {BRANCHES_CATALOG.map((branch) => {
@@ -594,6 +597,8 @@ export default function GamePage() {
           customer={activeCustomer}
           hasProClipper={installedUpgrades.includes('clipper-pro')}
           soundEnabled={soundEnabled}
+          onToolChange={setCutToolIndex}
+          onCutBurst={() => setCutBurstKey((k) => k + 1)}
           onComplete={handleMinigameComplete}
           onCancel={closeMinigame}
         />

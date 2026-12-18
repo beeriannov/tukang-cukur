@@ -8,30 +8,36 @@ interface Props {
   customer: CustomerNPC;
   hasProClipper: boolean;
   soundEnabled: boolean;
+  onToolChange?: (toolIdx: number) => void;
+  onCutBurst?: () => void;
   onComplete: (score: number) => void;
   onCancel: () => void;
 }
 
 const ROUND_TOOLS = [
-  { name: 'Clipper Dasar', desc: 'Ratakan bagian samping & belakang.' },
-  { name: 'Trimmer Fade', desc: 'Bentuk gradasi tipis yang halus.' },
-  { name: 'Gunting & Styling', desc: 'Rapikan bagian atas & finishing.' },
+  { name: 'Clipper Dasar', desc: 'Ratakan samping & belakang.' },
+  { name: 'Trimmer Fade', desc: 'Bentuk gradasi tipis halus.' },
+  { name: 'Gunting Styling', desc: 'Rapikan atas & finishing.' },
 ];
 
-function playBeep(freq: number, duration = 0.08) {
+function playCutSound(isPerfect: boolean, isScissor: boolean) {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    gain.gain.value = 0.1;
+    osc.type = isScissor ? 'square' : 'sawtooth';
+    osc.frequency.setValueAtTime(isScissor ? 1100 : isPerfect ? 260 : 170, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(isScissor ? 420 : 110, ctx.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + duration);
+    osc.stop(ctx.currentTime + 0.12);
   } catch {}
 }
 
@@ -39,6 +45,8 @@ export default function HaircutMinigame({
   customer,
   hasProClipper,
   soundEnabled,
+  onToolChange,
+  onCutBurst,
   onComplete,
   onCancel,
 }: Props) {
@@ -46,13 +54,17 @@ export default function HaircutMinigame({
   const [direction, setDirection] = useState(1);
   const [round, setRound] = useState(1);
   const [scores, setScores] = useState<number[]>([]);
+  const [hitLabel, setHitLabel] = useState('');
   const rafRef = useRef<number>();
 
-  // Kesulitan mengatur lebar zona hijau & kecepatan kursor
   const baseZoneWidth = Math.max(12, 26 - customer.difficulty * 3) + (hasProClipper ? 8 : 0);
   const targetStart = 50 - baseZoneWidth / 2;
   const targetEnd = 50 + baseZoneWidth / 2;
-  const speed = 1.4 + customer.difficulty * 0.35 + (round - 1) * 0.25;
+  const speed = 1.45 + customer.difficulty * 0.35 + (round - 1) * 0.25;
+
+  useEffect(() => {
+    onToolChange?.(round - 1);
+  }, [round, onToolChange]);
 
   useEffect(() => {
     const animate = () => {
@@ -85,8 +97,11 @@ export default function HaircutMinigame({
         ? 100
         : Math.max(25, Math.round(100 - (distance - halfZone * 0.4) * 2.1));
 
+    setHitLabel(roundScore >= 90 ? 'SEMPURNA!' : roundScore >= 70 ? 'BAGUS!' : 'KURANG RAPI');
+    onCutBurst?.();
+
     if (soundEnabled) {
-      playBeep(roundScore >= 85 ? 660 : roundScore >= 60 ? 440 : 220, 0.12);
+      playCutSound(roundScore >= 85, round === 3);
     }
 
     const updated = [...scores, roundScore];
@@ -94,7 +109,7 @@ export default function HaircutMinigame({
 
     if (round >= 3) {
       const finalAvg = Math.round(updated.reduce((a, b) => a + b, 0) / updated.length);
-      onComplete(finalAvg);
+      setTimeout(() => onComplete(finalAvg), 320);
     } else {
       setRound((r) => r + 1);
     }
@@ -103,69 +118,56 @@ export default function HaircutMinigame({
   const tool = ROUND_TOOLS[round - 1];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 text-white shadow-2xl">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-bold flex items-center gap-2">
-            <Scissors className="text-amber-400" size={20} />
-            {customer.serviceName}
-          </h3>
-          <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-amber-300 font-semibold">
-            Tahap {round}/3
-          </span>
+    /* Floating Bottom Bar agar scene 3D proses cukur tetap terlihat jelas! */
+    <div className="fixed inset-x-0 bottom-0 z-50 flex justify-center p-3 sm:p-4 pointer-events-none">
+      <div className="pointer-events-auto w-full max-w-xl rounded-2xl bg-slate-900/92 backdrop-blur-md border border-amber-500/40 p-4 text-white shadow-2xl">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Scissors className="text-amber-400 shrink-0" size={18} />
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold truncate">
+                {customer.serviceName} · {customer.name}
+              </h3>
+              <p className="text-[11px] text-sky-300 flex items-center gap-1">
+                <Sparkles size={12} /> {tool.name}: {tool.desc}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {hitLabel && (
+              <span className="text-[11px] font-black px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                {hitLabel}
+              </span>
+            )}
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 font-semibold">
+              {round}/3
+            </span>
+          </div>
         </div>
 
-        <p className="text-sm text-slate-300 mb-1">
-          Pelanggan: <strong className="text-white">{customer.name}</strong> · Rp{customer.price.toLocaleString('id-ID')}
-        </p>
-        <p className="text-xs text-sky-300 mb-5 flex items-center gap-1.5">
-          <Sparkles size={14} /> {tool.name}: {tool.desc}
-        </p>
-
         {/* Precision Bar */}
-        <div className="relative h-12 w-full rounded-full bg-slate-950 overflow-hidden mb-4 border-2 border-slate-700">
+        <div className="relative h-9 w-full rounded-full bg-slate-950 overflow-hidden mb-3 border border-slate-700">
           <div
-            className="absolute top-0 bottom-0 bg-emerald-500/35 border-x-2 border-emerald-400"
+            className="absolute top-0 bottom-0 bg-emerald-500/40 border-x-2 border-emerald-400"
             style={{ left: `${targetStart}%`, width: `${targetEnd - targetStart}%` }}
           />
+          <div className="absolute top-0 bottom-0 w-0.5 bg-white/50" style={{ left: '50%' }} />
           <div
-            className="absolute top-0 bottom-0 w-1 bg-white/40"
-            style={{ left: '50%' }}
-          />
-          <div
-            className="absolute top-1 bottom-1 w-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.9)]"
+            className="absolute top-1 bottom-1 w-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.95)]"
             style={{ left: `calc(${cursor}% - 5px)` }}
           />
         </div>
 
-        {/* Round Score Badges */}
-        <div className="flex gap-2 mb-5">
-          {[0, 1, 2].map((idx) => (
-            <div
-              key={idx}
-              className="flex-1 text-center py-1.5 rounded-lg bg-slate-800 text-xs font-semibold"
-            >
-              {scores[idx] !== undefined ? (
-                <span className={scores[idx] >= 85 ? 'text-emerald-400' : 'text-amber-300'}>
-                  Tahap {idx + 1}: {scores[idx]}
-                </span>
-              ) : (
-                <span className="text-slate-500">Tahap {idx + 1}</span>
-              )}
-            </div>
-          ))}
-        </div>
-
-        <div className="flex gap-3">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={handleCut}
-            className="flex-1 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black tracking-wide transition"
+            className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-sm tracking-wide transition"
           >
-            POTONG!
+            POTONG ({tool.name.toUpperCase()})
           </button>
           <button
             onClick={onCancel}
-            className="px-4 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium"
+            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
           >
             Batal
           </button>
