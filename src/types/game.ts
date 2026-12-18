@@ -9,6 +9,14 @@ export type CustomerCategory =
   | 'vip'
   | 'influencer';
 
+export type EmployeeRole =
+  | 'junior_barber'
+  | 'senior_barber'
+  | 'master_barber'
+  | 'cashier'
+  | 'supervisor'
+  | 'branch_manager';
+
 export interface CustomerNPC {
   id: string;
   name: string;
@@ -16,7 +24,7 @@ export interface CustomerNPC {
   serviceSlug: string;
   serviceName: string;
   price: number;
-  difficulty: number; // 1 - 5
+  difficulty: number;
   patience: number;
   shirtColor: string;
   state: 'entering' | 'waiting' | 'seated' | 'serving' | 'paying' | 'leaving';
@@ -42,6 +50,43 @@ export interface UpgradeCatalogItem {
   description: string;
 }
 
+export interface EmployeeCandidate {
+  role: EmployeeRole;
+  roleLabel: string;
+  hiringFee: number;
+  salaryPerDay: number;
+  baseSkill: number;
+  baseSpeed: number;
+  passiveIncomePerDay: number;
+  requiredLevel: number;
+  description: string;
+}
+
+export interface HiredEmployee {
+  id: string;
+  name: string;
+  role: EmployeeRole;
+  roleLabel: string;
+  skill: number;
+  speed: number;
+  salaryPerDay: number;
+  passiveIncomePerDay: number;
+  satisfaction: number;
+  shirtColor: string;
+}
+
+export interface BranchCatalogItem {
+  id: string;
+  city: string;
+  name: string;
+  openCost: number;
+  rentPerDay: number;
+  dailyRevenueBase: number;
+  competitionLevel: 'Rendah' | 'Sedang' | 'Tinggi';
+  buyingPower: string;
+  requiredLevel: number;
+}
+
 export interface TransactionRecord {
   id: string;
   txType: 'income' | 'expense';
@@ -59,6 +104,14 @@ export interface MissionItem {
   rewardCash: number;
   rewardXp: number;
   claimed: boolean;
+}
+
+export interface AchievementItem {
+  id: string;
+  title: string;
+  description: string;
+  rewardCash: number;
+  unlocked: boolean;
 }
 
 export interface PlayerHudState {

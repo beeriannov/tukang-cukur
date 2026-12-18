@@ -1,4 +1,10 @@
-import { ServiceCatalogItem, UpgradeCatalogItem } from '@/types/game';
+import {
+  AchievementItem,
+  BranchCatalogItem,
+  EmployeeCandidate,
+  ServiceCatalogItem,
+  UpgradeCatalogItem,
+} from '@/types/game';
 
 export const SERVICES_CATALOG: ServiceCatalogItem[] = [
   { slug: 'basic-haircut', name: 'Basic Haircut', price: 30000, difficulty: 1, requiredLevel: 1, xpReward: 25, reputationReward: 2 },
@@ -25,7 +31,7 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 800000,
     reputationBonus: 8,
     requiredLevel: 1,
-    description: 'Pencahayaan cermin LED modern. Menambah reputasi toko +8.',
+    description: 'Pencahayaan cermin LED modern + rak vanity. Reputasi +8.',
   },
   {
     slug: 'chair-classic',
@@ -34,7 +40,7 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 1500000,
     reputationBonus: 5,
     requiredLevel: 1,
-    description: 'Tambah 1 kursi barber ekstra di ruangan 3D & +5 reputasi.',
+    description: 'Tambah 1 kursi barber ekstra di ruangan 3D. Reputasi +5.',
   },
   {
     slug: 'clipper-pro',
@@ -43,7 +49,7 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 1200000,
     reputationBonus: 10,
     requiredLevel: 2,
-    description: 'Memperlebar zona presisi mini-game cukur & +10 reputasi.',
+    description: 'Memperlebar zona presisi mini-game cukur. Reputasi +10.',
   },
   {
     slug: 'sofa-leather',
@@ -52,7 +58,7 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 2500000,
     reputationBonus: 12,
     requiredLevel: 2,
-    description: 'Sofa tunggu kulit elegan di area tunggu & +12 reputasi.',
+    description: 'Sofa tunggu kulit elegan di area tunggu. Reputasi +12.',
   },
   {
     slug: 'ac-1pk',
@@ -61,13 +67,160 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 3200000,
     reputationBonus: 15,
     requiredLevel: 2,
-    description: 'Ruangan sejuk dipasang di dinding belakang & +15 reputasi.',
+    description: 'AC terpasang di dinding belakang toko. Reputasi +15.',
   },
+];
+
+export const EMPLOYEE_ROLES_CATALOG: EmployeeCandidate[] = [
+  {
+    role: 'junior_barber',
+    roleLabel: 'Junior Barber',
+    hiringFee: 500000,
+    salaryPerDay: 85000,
+    baseSkill: 35,
+    baseSpeed: 40,
+    passiveIncomePerDay: 180000,
+    requiredLevel: 1,
+    description: 'Membantu melayani potongan standar & menambah omzet harian.',
+  },
+  {
+    role: 'cashier',
+    roleLabel: 'Cashier',
+    hiringFee: 600000,
+    salaryPerDay: 75000,
+    baseSkill: 50,
+    baseSpeed: 65,
+    passiveIncomePerDay: 150000,
+    requiredLevel: 2,
+    description: 'Menjaga meja kasir & upsell produk pomade/grooming.',
+  },
+  {
+    role: 'senior_barber',
+    roleLabel: 'Senior Barber',
+    hiringFee: 1200000,
+    salaryPerDay: 150000,
+    baseSkill: 68,
+    baseSpeed: 62,
+    passiveIncomePerDay: 340000,
+    requiredLevel: 3,
+    description: 'Ahli fade & gaya modern dengan omzet harian jauh lebih tinggi.',
+  },
+  {
+    role: 'master_barber',
+    roleLabel: 'Master Barber',
+    hiringFee: 2500000,
+    salaryPerDay: 240000,
+    baseSkill: 88,
+    baseSpeed: 80,
+    passiveIncomePerDay: 560000,
+    requiredLevel: 5,
+    description: 'Barber kelas atas untuk menarik pelanggan VIP.',
+  },
+  {
+    role: 'supervisor',
+    roleLabel: 'Supervisor',
+    hiringFee: 3000000,
+    salaryPerDay: 280000,
+    baseSkill: 80,
+    baseSpeed: 85,
+    passiveIncomePerDay: 640000,
+    requiredLevel: 6,
+    description: 'Menjaga disiplin tim dan meningkatkan produktivitas toko.',
+  },
+  {
+    role: 'branch_manager',
+    roleLabel: 'Branch Manager',
+    hiringFee: 5000000,
+    salaryPerDay: 400000,
+    baseSkill: 92,
+    baseSpeed: 90,
+    passiveIncomePerDay: 950000,
+    requiredLevel: 7,
+    description: 'Mengelola operasional cabang secara penuh.',
+  },
+];
+
+export const BRANCHES_CATALOG: BranchCatalogItem[] = [
+  {
+    id: 'bekasi-hq',
+    city: 'Bekasi',
+    name: 'Bekasi HQ (Kios Pertama)',
+    openCost: 0,
+    rentPerDay: 50000,
+    dailyRevenueBase: 0,
+    competitionLevel: 'Sedang',
+    buyingPower: 'Menengah',
+    requiredLevel: 1,
+  },
+  {
+    id: 'bogor-padjajaran',
+    city: 'Bogor',
+    name: 'Bogor Pajajaran',
+    openCost: 6000000,
+    rentPerDay: 120000,
+    dailyRevenueBase: 320000,
+    competitionLevel: 'Rendah',
+    buyingPower: 'Menengah',
+    requiredLevel: 2,
+  },
+  {
+    id: 'tangerang-serpong',
+    city: 'Tangerang',
+    name: 'Gading Serpong',
+    openCost: 12000000,
+    rentPerDay: 220000,
+    dailyRevenueBase: 620000,
+    competitionLevel: 'Sedang',
+    buyingPower: 'Tinggi',
+    requiredLevel: 4,
+  },
+  {
+    id: 'bandung-dago',
+    city: 'Bandung',
+    name: 'Bandung Dago',
+    openCost: 18000000,
+    rentPerDay: 280000,
+    dailyRevenueBase: 850000,
+    competitionLevel: 'Tinggi',
+    buyingPower: 'Tinggi',
+    requiredLevel: 5,
+  },
+  {
+    id: 'jakarta-menteng',
+    city: 'Jakarta',
+    name: 'Jakarta Menteng',
+    openCost: 30000000,
+    rentPerDay: 450000,
+    dailyRevenueBase: 1450000,
+    competitionLevel: 'Tinggi',
+    buyingPower: 'Premium',
+    requiredLevel: 6,
+  },
+  {
+    id: 'surabaya-tunjungan',
+    city: 'Surabaya',
+    name: 'Surabaya Tunjungan',
+    openCost: 42000000,
+    rentPerDay: 520000,
+    dailyRevenueBase: 1850000,
+    competitionLevel: 'Sedang',
+    buyingPower: 'Premium',
+    requiredLevel: 8,
+  },
+];
+
+export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
+  { id: 'first-customer', title: 'First Customer', description: 'Layani pelanggan pertamamu.', rewardCash: 50000, unlocked: false },
+  { id: 'perfect-haircut', title: 'Perfect Haircut', description: 'Raih skor cukuran 95 atau lebih.', rewardCash: 150000, unlocked: false },
+  { id: 'first-employee', title: 'First Employee', description: 'Rekrut karyawan pertamamu.', rewardCash: 250000, unlocked: false },
+  { id: 'first-branch', title: 'First Expansion', description: 'Buka cabang kedua di luar Bekasi.', rewardCash: 1000000, unlocked: false },
+  { id: 'first-million', title: 'Millionaire Barber', description: 'Kumpulkan saldo Rp10.000.000.', rewardCash: 500000, unlocked: false },
 ];
 
 export const NPC_NAMES = [
   'Budi', 'Rizky', 'Fajar', 'Dimas', 'Andi', 'Kevin', 'Bagas', 'Reza',
   'Gilang', 'Rama', 'Arif', 'Taufik', 'Hendra', 'Bayu', 'Ilham', 'Dodi',
+  'Wahyu', 'Eko', 'Nanda', 'Iqbal', 'Aldi', 'Yusuf', 'Teguh', 'Fikri',
 ];
 
 export const NPC_SHIRT_COLORS = [
