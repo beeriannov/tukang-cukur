@@ -34,7 +34,7 @@ import { useGameStore } from '@/store/useGameStore';
 import HaircutMinigame from '@/components/game/HaircutMinigame';
 import StoryDialogueOverlay from '@/components/game/StoryDialogueOverlay';
 import { buildOpeningScene, getPostCutReaction, LiveReaction, STORY_EVENTS } from '@/lib/storyData';
-import { generateCharacterAppearance, generateCustomerBackstory } from '@/lib/characterFactory';
+import { generateCharacterAppearance, generateCustomerBackstory, SPECIAL_VIP_CUSTOMERS } from '@/lib/characterFactory';
 import { DEFAULT_AUDIO_SETTINGS, storyAudioManager } from '@/lib/audioManager';
 import type { GraphicsQuality } from '@/components/game/BarbershopScene';
 import { CAREER_TITLES, CustomerNPC, StoryChoice, StoryScene, TIME_LABELS, WEATHER_LABELS } from '@/types/game';
@@ -211,12 +211,41 @@ export default function GamePage() {
 
   const createRandomCustomer = (): CustomerNPC => {
     const unlockedServices = SERVICES_CATALOG.filter((s) => s.requiredLevel <= level);
+    const promoDiscount = promoActive ? 0.85 : 1.0;
+
+    // 15% chance to spawn permanent VIP customer "Bagas" from reference photo
+    if (SPECIAL_VIP_CUSTOMERS.length > 0 && Math.random() < 0.15) {
+      const vip = SPECIAL_VIP_CUSTOMERS[0];
+      const matchedSvc =
+        unlockedServices.find((s) => s.slug === vip.serviceSlug) ?? unlockedServices[0];
+      const effectivePrice = Math.round(matchedSvc.price * safePriceMult * promoDiscount * 1.2);
+      return {
+        id: crypto.randomUUID(),
+        name: vip.name,
+        category: 'vip',
+        serviceSlug: matchedSvc.slug,
+        serviceName: matchedSvc.name,
+        price: effectivePrice,
+        difficulty: matchedSvc.difficulty,
+        patience: 95,
+        shirtColor: vip.shirtColor,
+        state: 'waiting',
+        age: vip.age,
+        personality: vip.personality,
+        personalityLabel: vip.personalityLabel,
+        quote: vip.quote,
+        budget: Math.round(effectivePrice * 1.35),
+        appearance: vip.appearance,
+        isReturning: !!(customerMemories?.[vip.name]?.visits),
+        visitCount: (customerMemories?.[vip.name]?.visits ?? 0) + 1,
+        backstory: vip.backstory,
+      };
+    }
     const svc = unlockedServices[Math.floor(Math.random() * unlockedServices.length)];
     const name = NPC_NAMES[Math.floor(Math.random() * NPC_NAMES.length)];
     const shirtColor = NPC_SHIRT_COLORS[Math.floor(Math.random() * NPC_SHIRT_COLORS.length)];
     const personality =
       CUSTOMER_PERSONALITIES[Math.floor(Math.random() * CUSTOMER_PERSONALITIES.length)];
-    const promoDiscount = promoActive ? 0.85 : 1.0;
     const effectivePrice = Math.round(svc.price * safePriceMult * promoDiscount);
 
     return {

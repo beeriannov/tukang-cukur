@@ -27,6 +27,15 @@ export const AI_ASSET_BUDGET = {
 };
 
 export const CHARACTER_MODEL_REGISTRY: Record<string, CharacterModelEntry> = {
+  'vip-bagas': {
+    key: 'vip-bagas',
+    label: 'Bagas (Pelanggan VIP)',
+    source: 'meshy',
+    glbUrl: '/models/characters/vip-bagas.glb',
+    targetHeightMeters: 1.76,
+    maxTrianglesBudget: 15000,
+    rigged: true,
+  },
   // Contoh (aktifkan setelah file .glb ditaruh di public/models/characters/):
   // 'barber-player-v1': {
   //   key: 'barber-player-v1',

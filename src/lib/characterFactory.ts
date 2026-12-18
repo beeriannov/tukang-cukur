@@ -75,3 +75,45 @@ export function generateCustomerBackstory(personality: PersonalityKey = 'ramah',
   const list = BACKSTORY_BY_PERSONALITY[personality] ?? BACKSTORY_BY_PERSONALITY.ramah;
   return pick(list, seed ? hashString(seed) : undefined);
 }
+
+export interface SpecialVipCustomer {
+  key: string;
+  name: string;
+  shirtColor: string;
+  serviceSlug: string;
+  serviceName: string;
+  age: number;
+  personality: PersonalityKey;
+  personalityLabel: string;
+  quote: string;
+  backstory: string;
+  appearance: CharacterAppearance;
+}
+
+export const SPECIAL_VIP_CUSTOMERS: SpecialVipCustomer[] = [
+  {
+    key: 'vip-bagas',
+    name: 'Bagas',
+    shirtColor: '#18181b',
+    serviceSlug: 'skin-fade',
+    serviceName: 'Skin Fade',
+    age: 26,
+    personality: 'loyal',
+    personalityLabel: 'Langganan VIP',
+    quote: 'Halo Bang, potong kayak biasa ya. Model crop fade-nya rapiin.',
+    backstory: 'Pelanggan tetap berkaus hitam oversized yang selalu minta Textured Crop Fade rapi dan simetris.',
+    appearance: {
+      skinTone: '#c68652',
+      hairColor: '#18181b',
+      eyeColor: '#18181b',
+      pantsColor: '#1e293b',
+      bodyBuild: 'average',
+      headShape: 'oval',
+      noseScale: 1.0,
+      jawWidth: 0.88,
+      hairStyle: 'fade',
+      accessory: 'beard',
+      glbModelKey: 'vip-bagas',
+    },
+  },
+];
