@@ -97,12 +97,12 @@ function useHairStrandTexture() {
     canvas.width = 256;
     canvas.height = 256;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#252528';
+    ctx.fillStyle = '#d8d8d8';
     ctx.fillRect(0, 0, 256, 256);
 
     for (let x = 0; x < 256; x += 3) {
-      const bright = Math.floor(22 + Math.random() * 48);
-      ctx.strokeStyle = `rgb(${bright},${bright},${bright + 4})`;
+      const bright = Math.floor(195 + Math.random() * 60);
+      ctx.strokeStyle = `rgb(${bright},${bright},${bright})`;
       ctx.lineWidth = 1 + Math.random() * 1.4;
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -119,6 +119,7 @@ function useHairStrandTexture() {
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(2, 1);
+    tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }, []);
 }

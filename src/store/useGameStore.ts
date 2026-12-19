@@ -15,8 +15,12 @@ import {
   TransactionRecord,
   WeatherType,
 } from '@/types/game';
+import { makeId } from '@/lib/audio';
 import {
   BRANCHES_CATALOG,
+  EMPLOYEE_BONUS_COST,
+  EMPLOYEE_TRAINING_COST,
+  MAX_EMPLOYEES,
   CUSTOMER_PERSONALITIES,
   EMPLOYEE_ROLES_CATALOG,
   INITIAL_ACHIEVEMENTS,
@@ -185,7 +189,7 @@ export const useGameStore = create<GameStore>()(
             cashDelta !== 0
               ? [
                   {
-                    id: crypto.randomUUID(),
+                    id: makeId(),
                     txType: (cashDelta > 0 ? 'income' : 'expense') as 'income' | 'expense',
                     category: 'story',
                     amount: Math.abs(cashDelta),
@@ -246,7 +250,7 @@ export const useGameStore = create<GameStore>()(
         const newTxs: TransactionRecord[] = [];
         if (totalIncome > 0) {
           newTxs.push({
-            id: crypto.randomUUID(),
+            id: makeId(),
             txType: 'income',
             category: 'passive',
             amount: totalIncome,
@@ -256,7 +260,7 @@ export const useGameStore = create<GameStore>()(
         }
         if (totalExpense > 0) {
           newTxs.push({
-            id: crypto.randomUUID(),
+            id: makeId(),
             txType: 'expense',
             category: 'operational',
             amount: totalExpense,
@@ -321,10 +325,26 @@ export const useGameStore = create<GameStore>()(
         });
       },
 
-      closeMinigame: () => set({ isMinigameOpen: false, activeCustomer: null }),
+      closeMinigame: () =>
+        set((state) => {
+          if (!state.activeCustomer) {
+            return { isMinigameOpen: false, activeCustomer: null };
+          }
+          const returned: CustomerNPC = { ...state.activeCustomer, state: 'waiting' };
+          const nextQueue = [
+            returned,
+            ...state.queue.filter((c) => c.id !== returned.id),
+          ];
+          return {
+            isMinigameOpen: false,
+            activeCustomer: null,
+            queue: nextQueue,
+          };
+        }),
 
       finishCustomer: (customerName, serviceName, score, amountPaid, xpEarned, repAdded, newLevel) =>
         set((state) => {
+          if (!state.activeCustomer) return state;
           const isGood = score >= 80;
           const newDailyRev = state.dailyRevenue + amountPaid;
           const newServed = state.customersServed + 1;
@@ -338,7 +358,7 @@ export const useGameStore = create<GameStore>()(
           const pTpl = CUSTOMER_PERSONALITIES.find((p) => p.key === pKey) ?? CUSTOMER_PERSONALITIES[0];
 
           const newReview: CustomerReview = {
-            id: crypto.randomUUID(),
+            id: makeId(),
             customerName,
             serviceName,
             rating: starRating,
@@ -348,7 +368,7 @@ export const useGameStore = create<GameStore>()(
           };
 
           const newTx: TransactionRecord = {
-            id: crypto.randomUUID(),
+            id: makeId(),
             txType: 'income',
             category: 'haircut',
             amount: amountPaid,
@@ -437,7 +457,7 @@ export const useGameStore = create<GameStore>()(
         }
 
         const newTx: TransactionRecord = {
-          id: crypto.randomUUID(),
+          id: makeId(),
           txType: 'expense',
           category: 'upgrade',
           amount: item.cost,
@@ -466,14 +486,14 @@ export const useGameStore = create<GameStore>()(
         if (state.balance < tpl.hiringFee) {
           return { ok: false, message: `Saldo kurang! Butuh Rp${tpl.hiringFee.toLocaleString('id-ID')}.` };
         }
-        if (state.employees.length >= 6) {
+        if (state.employees.length >= MAX_EMPLOYEES) {
           return { ok: false, message: 'Maksimal 6 karyawan aktif di dashboard ini.' };
         }
 
         const name = NPC_NAMES[Math.floor(Math.random() * NPC_NAMES.length)];
         const shirtColor = NPC_SHIRT_COLORS[Math.floor(Math.random() * NPC_SHIRT_COLORS.length)];
         const emp: HiredEmployee = {
-          id: crypto.randomUUID(),
+          id: makeId(),
           name,
           role: tpl.role,
           roleLabel: tpl.roleLabel,
@@ -500,7 +520,7 @@ export const useGameStore = create<GameStore>()(
         );
 
         const newTx: TransactionRecord = {
-          id: crypto.randomUUID(),
+          id: makeId(),
           txType: 'expense',
           category: 'recruitment',
           amount: tpl.hiringFee,
@@ -522,13 +542,13 @@ export const useGameStore = create<GameStore>()(
 
       trainEmployee: (employeeId) => {
         const state = get();
-        const cost = 350000;
+        const cost = EMPLOYEE_TRAINING_COST;
         const emp = state.employees.find((e) => e.id === employeeId);
         if (!emp) return { ok: false, message: 'Karyawan tidak ditemukan.' };
         if (state.balance < cost) return { ok: false, message: 'Saldo kurang (butuh Rp350.000).' };
 
         const newTx: TransactionRecord = {
-          id: crypto.randomUUID(),
+          id: makeId(),
           txType: 'expense',
           category: 'training',
           amount: cost,
@@ -558,13 +578,13 @@ export const useGameStore = create<GameStore>()(
 
       giveBonusEmployee: (employeeId) => {
         const state = get();
-        const bonus = 150000;
+        const bonus = EMPLOYEE_BONUS_COST;
         const emp = state.employees.find((e) => e.id === employeeId);
         if (!emp) return { ok: false, message: 'Karyawan tidak ditemukan.' };
         if (state.balance < bonus) return { ok: false, message: 'Saldo kurang (butuh Rp150.000).' };
 
         const newTx: TransactionRecord = {
-          id: crypto.randomUUID(),
+          id: makeId(),
           txType: 'expense',
           category: 'bonus',
           amount: bonus,
@@ -618,7 +638,7 @@ export const useGameStore = create<GameStore>()(
         });
 
         const newTx: TransactionRecord = {
-          id: crypto.randomUUID(),
+          id: makeId(),
           txType: 'expense',
           category: 'expansion',
           amount: branch.openCost,
@@ -645,7 +665,7 @@ export const useGameStore = create<GameStore>()(
           if (!m || m.claimed || m.progress < m.target) return state;
 
           const newTx: TransactionRecord = {
-            id: crypto.randomUUID(),
+            id: makeId(),
             txType: 'income',
             category: 'mission',
             amount: m.rewardCash,

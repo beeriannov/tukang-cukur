@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Scissors, Sparkles, Droplets, Wind, Brush } from 'lucide-react';
 import { CustomerNPC } from '@/types/game';
+import { getAudioContext } from '@/lib/audio';
 
 interface Props {
   customer: CustomerNPC;
@@ -18,25 +19,6 @@ interface StepDef {
   name: string;
   desc: string;
   action: string;
-}
-
-let sharedAudioCtx: AudioContext | null = null;
-function getAudioContext(): AudioContext | null {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
-      sharedAudioCtx = new AudioCtx();
-    }
-    if (sharedAudioCtx.state === 'suspended') {
-      sharedAudioCtx.resume().catch(() => {});
-    }
-    return sharedAudioCtx;
-  } catch {
-    return null;
-  }
 }
 
 function getServiceSteps(slug: string): StepDef[] {
@@ -159,22 +141,34 @@ export default function HaircutMinigame({
   const directionRef = useRef(1);
   const speedRef = useRef(1.8);
   const rafRef = useRef<number | null>(null);
+  const lastTimeRef = useRef<number | null>(null);
+  const doneRef = useRef(false);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const steps = getServiceSteps(customer.serviceSlug);
   const baseZoneWidth = Math.max(12, 26 - customer.difficulty * 3) + (hasProClipper ? 8 : 0);
   const targetStart = 50 - baseZoneWidth / 2;
   const targetEnd = 50 + baseZoneWidth / 2;
+  const perfectWidth = baseZoneWidth * 0.4;
+  const perfectStart = 50 - perfectWidth / 2;
   speedRef.current = 1.45 + customer.difficulty * 0.35 + (round - 1) * 0.25;
 
   useEffect(() => {
     onToolChange?.(round - 1);
   }, [round, onToolChange]);
 
+  // Delta-time cursor loop (refresh-rate independent: 60Hz == 144Hz)
   useEffect(() => {
     if (isFinishing) return;
-    const animate = () => {
-      let next = cursorRef.current + directionRef.current * speedRef.current;
+    lastTimeRef.current = null;
+    const animate = (now: number) => {
+      if (lastTimeRef.current === null) {
+        lastTimeRef.current = now;
+      }
+      const dt = Math.min((now - lastTimeRef.current) / 1000, 0.05);
+      lastTimeRef.current = now;
+
+      let next = cursorRef.current + directionRef.current * (speedRef.current * 60) * dt;
       if (next >= 100) {
         next = 100;
         directionRef.current = -1;
@@ -189,18 +183,20 @@ export default function HaircutMinigame({
     rafRef.current = requestAnimationFrame(animate);
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+      lastTimeRef.current = null;
     };
   }, [isFinishing]);
 
   const handleAction = () => {
-    if (isFinishing) return;
+    if (doneRef.current || isFinishing) return;
     const center = 50;
     const distance = Math.abs(cursorRef.current - center);
     const halfZone = baseZoneWidth / 2;
     const roundScore =
       distance <= halfZone * 0.4
         ? 100
-        : Math.max(25, Math.round(100 - (distance - halfZone * 0.4) * 2.1));
+        : Math.max(0, Math.round(100 - (distance - halfZone * 0.4) * 2.5));
 
     setHitLabel(roundScore >= 90 ? 'SEMPURNA!' : roundScore >= 70 ? 'BAGUS!' : 'KURANG RAPI');
     onCutBurst?.(round - 1, roundScore);
@@ -213,19 +209,37 @@ export default function HaircutMinigame({
     setScores(updated);
 
     if (round >= 3) {
+      doneRef.current = true;
       setIsFinishing(true);
       const finalAvg = Math.round(updated.reduce((a, b) => a + b, 0) / updated.length);
-      finishTimerRef.current = setTimeout(() => onComplete(finalAvg), 360);
+      finishTimerRef.current = setTimeout(() => {
+        finishTimerRef.current = null;
+        onComplete(finalAvg);
+      }, 360);
     } else {
       setRound((r) => r + 1);
     }
   };
 
+  const handleCancel = () => {
+    if (finishTimerRef.current) {
+      clearTimeout(finishTimerRef.current);
+      finishTimerRef.current = null;
+    }
+    doneRef.current = true;
+    setIsFinishing(true);
+    onCancel();
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
         handleAction();
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        handleCancel();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -234,7 +248,10 @@ export default function HaircutMinigame({
 
   useEffect(() => {
     return () => {
-      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+      if (finishTimerRef.current) {
+        clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -295,11 +312,17 @@ export default function HaircutMinigame({
         )}
 
         <div className="relative h-9 w-full rounded-full bg-slate-950 overflow-hidden mb-3 border border-slate-700">
+          {/* Good target zone */}
           <div
-            className="absolute top-0 bottom-0 bg-emerald-500/40 border-x-2 border-emerald-400"
+            className="absolute top-0 bottom-0 bg-emerald-500/35 border-x-2 border-emerald-400"
             style={{ left: `${targetStart}%`, width: `${targetEnd - targetStart}%` }}
           />
-          <div className="absolute top-0 bottom-0 w-0.5 bg-white/50" style={{ left: '50%' }} />
+          {/* Perfect center zone (40% of target zone) */}
+          <div
+            className="absolute top-0 bottom-0 bg-emerald-400/55 border-x border-emerald-200/80"
+            style={{ left: `${perfectStart}%`, width: `${perfectWidth}%` }}
+          />
+          <div className="absolute top-0 bottom-0 w-0.5 bg-white/70" style={{ left: '50%' }} />
           <div
             className="absolute top-1 bottom-1 w-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.95)]"
             style={{ left: `calc(${cursor}% - 5px)` }}
@@ -315,7 +338,7 @@ export default function HaircutMinigame({
             {isFinishing ? 'MENYELESAIKAN...' : `${tool.action} (${tool.name.toUpperCase()})`}
           </button>
           <button
-            onClick={onCancel}
+            onClick={handleCancel}
             disabled={isFinishing}
             className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 text-xs font-semibold"
           >
@@ -323,7 +346,8 @@ export default function HaircutMinigame({
           </button>
         </div>
         <p className="hidden sm:block text-[10px] text-slate-500 text-center mt-1.5">
-          Pintasan keyboard: tekan <strong className="text-slate-300">Space</strong> untuk mengeksekusi
+          Pintasan keyboard: <strong className="text-slate-300">Space</strong> eksekusi ·{' '}
+          <strong className="text-slate-300">Esc</strong> batal
         </p>
       </div>
     </div>

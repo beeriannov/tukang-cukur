@@ -1,4 +1,5 @@
 'use client';
+import { makeId } from '@/lib/audio';
 
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
@@ -222,7 +223,7 @@ export default function GamePage() {
         unlockedServices.find((s) => s.slug === vip.serviceSlug) ?? unlockedServices[0];
       const effectivePrice = Math.round(matchedSvc.price * safePriceMult * promoDiscount * 1.2);
       return {
-        id: crypto.randomUUID(),
+        id: makeId(),
         name: vip.name,
         category: 'vip',
         serviceSlug: matchedSvc.slug,
@@ -251,7 +252,7 @@ export default function GamePage() {
     const effectivePrice = Math.round(svc.price * safePriceMult * promoDiscount);
 
     return {
-      id: crypto.randomUUID(),
+      id: makeId(),
       name,
       category: reputation >= 30 && Math.random() > 0.7 ? 'vip' : personality.category,
       serviceSlug: svc.slug,

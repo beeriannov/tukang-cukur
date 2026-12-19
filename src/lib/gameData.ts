@@ -368,3 +368,7 @@ export const SKILL_TREE_CATALOG: SkillTreeItem[] = [
     requiredLevel: 3,
   },
 ];
+
+export const MAX_EMPLOYEES = 6;
+export const EMPLOYEE_TRAINING_COST = 350000;
+export const EMPLOYEE_BONUS_COST = 150000;
