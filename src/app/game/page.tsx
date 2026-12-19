@@ -2,7 +2,7 @@
 import { makeId } from '@/lib/audio';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Users,
   Wallet,
@@ -43,6 +43,8 @@ import {
   BRANCHES_CATALOG,
   CUSTOMER_PERSONALITIES,
   EMPLOYEE_ROLES_CATALOG,
+  GAME_BALANCE,
+  getUpgradeModifiers,
   NPC_NAMES,
   NPC_SHIRT_COLORS,
   SERVICES_CATALOG,
@@ -142,6 +144,10 @@ export default function GamePage() {
     togglePromo,
     cycleWeather,
     resetLocalProgress,
+    tickClock,
+    registerLostCustomer,
+    phaseElapsed,
+    lostToday,
   } = useGameStore();
 
   const [mounted, setMounted] = useState(false);
@@ -165,6 +171,35 @@ export default function GamePage() {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Jam in-game otomatis: berhenti saat dialog cerita terbuka, mini-game berjalan, atau tab disembunyikan.
+  const storyActiveRef = useRef(false);
+  storyActiveRef.current = !!activeStoryScene;
+  useEffect(() => {
+    if (!mounted) return;
+    const TICK_SECONDS = 2;
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const res = useGameStore.getState().tickClock(storyActiveRef.current, TICK_SECONDS);
+      if (res.leftMessages.length > 0) {
+        setLastFeedback(res.leftMessages[res.leftMessages.length - 1]);
+      }
+      if (res.advanceMessage) {
+        setLastFeedback(res.advanceMessage);
+        const seen = useGameStore.getState().storySeenEvents ?? [];
+        const unseen = STORY_EVENTS.filter((ev) => !seen.includes(ev.id));
+        if (unseen.length > 0 && !storyActiveRef.current) {
+          setActiveStoryScene(unseen[0]);
+        }
+      }
+    }, TICK_SECONDS * 1000);
+    return () => clearInterval(id);
+  }, [mounted]);
+
+  // Scene 3D hanya perlu re-render saat susunan antrean berubah, bukan tiap kesabaran turun.
+  const queueKey = queue.map((c) => c.id).join(',');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sceneQueue = useMemo(() => queue, [queueKey]);
 
   const safeReviews = reviews ?? [];
   const safeHistory = dailyHistory ?? [];
@@ -212,7 +247,7 @@ export default function GamePage() {
       ? (safeReviews.reduce((s, r) => s + r.rating, 0) / safeReviews.length).toFixed(1)
       : '—';
 
-  const createRandomCustomer = (): CustomerNPC => {
+  const createRandomCustomer = (): CustomerNPC | null => {
     const unlockedServices = SERVICES_CATALOG.filter((s) => s.requiredLevel <= level);
     const promoDiscount = promoActive ? 0.85 : 1.0;
 
@@ -251,6 +286,16 @@ export default function GamePage() {
       CUSTOMER_PERSONALITIES[Math.floor(Math.random() * CUSTOMER_PERSONALITIES.length)];
     const effectivePrice = Math.round(svc.price * safePriceMult * promoDiscount);
 
+    // Anggaran pelanggan ditentukan dari harga dasar layanan (bukan harga yang kamu pasang) + bonus reputasi.
+    const budgetFactor =
+      GAME_BALANCE.BUDGET_FACTOR_MIN +
+      Math.random() * (GAME_BALANCE.BUDGET_FACTOR_MAX - GAME_BALANCE.BUDGET_FACTOR_MIN) +
+      Math.min(GAME_BALANCE.REP_BUDGET_BONUS_MAX, reputation / GAME_BALANCE.REP_BUDGET_DIVISOR);
+    const customerBudget = Math.round(svc.price * budgetFactor);
+    if (effectivePrice > customerBudget) {
+      return null; // terlalu mahal, calon pelanggan pergi
+    }
+
     return {
       id: makeId(),
       name,
@@ -266,7 +311,7 @@ export default function GamePage() {
       personality: personality.key,
       personalityLabel: personality.label,
       quote: personality.quote(svc.name),
-      budget: Math.round(effectivePrice * (1.05 + Math.random() * 0.35)),
+      budget: customerBudget,
       appearance: generateCharacterAppearance(name),
       isReturning: !!(customerMemories?.[name]?.visits),
       visitCount: (customerMemories?.[name]?.visits ?? 0) + 1,
@@ -274,16 +319,33 @@ export default function GamePage() {
     };
   };
 
+  const upgradeMods = getUpgradeModifiers(installedUpgrades);
+  const repSpawnBonus = 1 + Math.min(GAME_BALANCE.REP_SPAWN_BONUS_MAX, reputation / GAME_BALANCE.REP_SPAWN_DIVISOR);
+  const spawnIntervalMs = Math.round(
+    (promoActive ? GAME_BALANCE.PROMO_SPAWN_MS : GAME_BALANCE.BASE_SPAWN_MS) / (repSpawnBonus * upgradeMods.spawnMult)
+  );
+
+  const trySpawnCustomer = (): boolean => {
+    const npc = createRandomCustomer();
+    if (!npc) {
+      registerLostCustomer();
+      return false;
+    }
+    spawnCustomer(npc);
+    return true;
+  };
+
   useEffect(() => {
     if (!mounted || !autoQueue) return;
     const interval = setInterval(() => {
+      if (storyActiveRef.current || useGameStore.getState().isMinigameOpen) return;
       if (useGameStore.getState().queue.length < 4) {
-        spawnCustomer(createRandomCustomer());
+        trySpawnCustomer();
       }
-    }, promoActive ? 6000 : 9000);
+    }, spawnIntervalMs);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, autoQueue, level, reputation, promoActive, safePriceMult]);
+  }, [mounted, autoQueue, level, reputation, promoActive, safePriceMult, spawnIntervalMs]);
 
   const handleCallNext = () => {
     setCutStageProgress([0, 0, 0]);
@@ -318,7 +380,8 @@ export default function GamePage() {
     if (!activeCustomer) return;
     const pTpl = CUSTOMER_PERSONALITIES.find((p) => p.key === activeCustomer.personality);
     const skillTipBoost = safeSkills.includes('charisma') ? 1.25 : 1.0;
-    const tipMult = (pTpl?.tipMultiplier ?? 1.0) * skillTipBoost;
+    const tipMult = (pTpl?.tipMultiplier ?? 1.0) * skillTipBoost * upgradeMods.tipMult;
+    const svcData = SERVICES_CATALOG.find((x) => x.slug === activeCustomer.serviceSlug);
     const tip =
       score >= 90
         ? Math.round(activeCustomer.price * 0.25 * tipMult)
@@ -326,10 +389,10 @@ export default function GamePage() {
         ? Math.round(activeCustomer.price * 0.1 * tipMult)
         : 0;
     const totalPaid = activeCustomer.price + tip;
-    const baseXp = Math.max(12, Math.round(25 * (0.5 + score / 100)));
+    const baseXp = Math.max(12, Math.round((svcData?.xpReward ?? 25) * (0.5 + score / 100)));
     const xpEarned = safeSkills.includes('master-blend') ? Math.round(baseXp * 1.2) : baseXp;
     const repBonusSkill = safeSkills.includes('reputation-boost') && score >= 80 ? 1 : 0;
-    const repAdded = (score >= 80 ? 3 : score >= 60 ? 1 : -1) + repBonusSkill;
+    const repAdded = (score >= 80 ? svcData?.reputationReward ?? 3 : score >= 60 ? 1 : -1) + repBonusSkill;
     const newLevel = Math.min(10, 1 + Math.floor((xp + xpEarned) / 500));
 
     finishCustomer(
@@ -435,6 +498,12 @@ export default function GamePage() {
                   Hari {inGameDay} · {TIME_LABELS[timeOfDay]} · {WEATHER_LABELS[safeWeather]}
                 </p>
                 <p className="font-bold text-xs truncate">Rp{dailyRevenue.toLocaleString('id-ID')}</p>
+                <div className="h-0.5 w-full bg-slate-800 rounded-full mt-1 overflow-hidden" title="Progres fase waktu">
+                  <div
+                    className="h-full bg-amber-400 transition-all"
+                    style={{ width: `${Math.min(100, ((phaseElapsed ?? 0) / GAME_BALANCE.PHASE_SECONDS) * 100)}%` }}
+                  />
+                </div>
               </div>
             </div>
             <div className="flex gap-1 shrink-0">
@@ -446,6 +515,7 @@ export default function GamePage() {
                 <WeatherIcon size={13} />
               </button>
               <button
+                title="Lewati ke fase berikutnya (omzet pasif tetap butuh pelanggan dilayani)"
                 onClick={() => {
                   const msg = advanceTime();
                   setLastFeedback(msg);
@@ -456,7 +526,7 @@ export default function GamePage() {
                 }}
                 className="text-[11px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold"
               >
-                Lanjut
+                Lewati
               </button>
               <button
                 onClick={toggleSound}
@@ -502,7 +572,7 @@ export default function GamePage() {
             <div className="relative">
               <BarbershopScene
               activeCustomer={activeCustomer}
-              queue={queue}
+              queue={sceneQueue}
               installedUpgrades={installedUpgrades}
               employees={employees}
               timeOfDay={timeOfDay}
@@ -584,8 +654,11 @@ export default function GamePage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => {
-                    spawnCustomer(createRandomCustomer());
-                    storyAudioManager.playDoorChime(safeAudio.sfxVolume, soundEnabled);
+                    if (trySpawnCustomer()) {
+                      storyAudioManager.playDoorChime(safeAudio.sfxVolume, soundEnabled);
+                    } else {
+                      setLastFeedback('Calon pelanggan melihat daftar harga lalu pergi — terlalu mahal.');
+                    }
                   }}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold border border-slate-700"
                 >
@@ -651,6 +724,9 @@ export default function GamePage() {
                 </select>
               </div>
               {lastFeedback && <p className="text-xs sm:text-sm text-emerald-400 font-medium">{lastFeedback}</p>}
+              {(lostToday ?? 0) > 0 && (
+                <p className="text-[11px] text-rose-300">Pelanggan pergi hari ini: {lostToday} (antre kelamaan / harga terlalu mahal)</p>
+              )}
             </div>
 
 
@@ -810,7 +886,7 @@ export default function GamePage() {
                   <Users size={18} className="text-amber-400" /> Tim Saat Ini ({employees.length}/6)
                 </h3>
                 <span className="text-xs text-emerald-400 font-semibold">
-                  Net Pasif/Hari (termasuk Listrik/Air): {passiveDailyNet >= 0 ? '+' : ''}Rp{passiveDailyNet.toLocaleString('id-ID')}
+                  Net Pasif/Hari maks. (butuh ≥{GAME_BALANCE.PASSIVE_ACTIVITY_TARGET} pelanggan/hari; termasuk Listrik/Air): {passiveDailyNet >= 0 ? '+' : ''}Rp{passiveDailyNet.toLocaleString('id-ID')}
                 </span>
               </div>
               {employees.length === 0 ? (

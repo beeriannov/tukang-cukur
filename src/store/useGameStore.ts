@@ -20,6 +20,8 @@ import {
   BRANCHES_CATALOG,
   EMPLOYEE_BONUS_COST,
   EMPLOYEE_TRAINING_COST,
+  GAME_BALANCE,
+  getUpgradeModifiers,
   MAX_EMPLOYEES,
   CUSTOMER_PERSONALITIES,
   EMPLOYEE_ROLES_CATALOG,
@@ -29,6 +31,11 @@ import {
   SKILL_TREE_CATALOG,
   UPGRADES_CATALOG,
 } from '@/lib/gameData';
+
+export interface ClockTickResult {
+  advanceMessage: string | null;
+  leftMessages: string[];
+}
 
 interface GameStore extends PlayerHudState {
   activeBranchId: string;
@@ -50,6 +57,8 @@ interface GameStore extends PlayerHudState {
   achievements: AchievementItem[];
   soundEnabled: boolean;
   bestScore: number;
+  phaseElapsed: number;
+  lostToday: number;
   servedToday: number;
   goodToday: number;
   servedWeek: number;
@@ -71,6 +80,8 @@ interface GameStore extends PlayerHudState {
   togglePromo: () => void;
   cycleWeather: () => void;
   advanceTime: () => string;
+  tickClock: (paused: boolean, dtSeconds: number) => ClockTickResult;
+  registerLostCustomer: () => void;
   spawnCustomer: (npc: CustomerNPC) => void;
   callNextCustomer: () => void;
   closeMinigame: () => void;
@@ -106,7 +117,7 @@ const INITIAL_MISSIONS: MissionItem[] = [
   { id: 'weekly-branch', title: 'Miliki 2 Cabang', progress: 1, target: 2, rewardCash: 1200000, rewardXp: 450, claimed: false, scope: 'milestone' },
 ];
 
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 
 interface AchievementContext {
   served: number;
@@ -176,6 +187,8 @@ export const useGameStore = create<GameStore>()(
       achievements: INITIAL_ACHIEVEMENTS,
       soundEnabled: true,
       bestScore: 0,
+      phaseElapsed: 0,
+      lostToday: 0,
       servedToday: 0,
       goodToday: 0,
       servedWeek: 0,
@@ -275,19 +288,23 @@ export const useGameStore = create<GameStore>()(
         const state = get();
         const idx = TIME_ORDER.indexOf(state.timeOfDay);
         if (idx < TIME_ORDER.length - 1) {
-          set({ timeOfDay: TIME_ORDER[idx + 1] });
+          set({ timeOfDay: TIME_ORDER[idx + 1], phaseElapsed: 0 });
           return `Waktu berlanjut ke ${TIME_ORDER[idx + 1] === 'afternoon' ? 'Siang' : TIME_ORDER[idx + 1] === 'evening' ? 'Sore' : 'Malam'}.`;
         }
 
         const hasLeaderAura = (state.unlockedSkills ?? []).includes('leader-aura');
         const hasSmartOps = (state.unlockedSkills ?? []).includes('smart-ops');
+        // Omzet pasif cair penuh hanya jika pemain aktif melayani pelanggan hari itu.
+        const activity = Math.min(1, (state.servedToday ?? 0) / GAME_BALANCE.PASSIVE_ACTIVITY_TARGET);
         const empIncomeRaw = state.employees.reduce((s, e) => s + e.passiveIncomePerDay, 0);
-        const empIncome = hasLeaderAura ? Math.round(empIncomeRaw * 1.15) : empIncomeRaw;
+        const empIncomeFull = hasLeaderAura ? Math.round(empIncomeRaw * 1.15) : empIncomeRaw;
+        const empIncome = Math.round(empIncomeFull * activity);
         const empSalary = state.employees.reduce((s, e) => s + e.salaryPerDay, 0);
-        const branchIncome = state.ownedBranches.reduce((s, id) => {
+        const branchIncomeFull = state.ownedBranches.reduce((s, id) => {
           const b = BRANCHES_CATALOG.find((x) => x.id === id);
           return s + (b ? b.dailyRevenueBase : 0);
         }, 0);
+        const branchIncome = Math.round(branchIncomeFull * activity);
         const branchRent = state.ownedBranches.reduce((s, id) => {
           const b = BRANCHES_CATALOG.find((x) => x.id === id);
           return s + (b ? b.rentPerDay : 0);
@@ -308,7 +325,7 @@ export const useGameStore = create<GameStore>()(
             txType: 'income',
             category: 'passive',
             amount: totalIncome,
-            description: `Omzet Karyawan & Cabang (Hari ${state.inGameDay})`,
+            description: `Omzet Karyawan & Cabang (Hari ${state.inGameDay}${activity < 1 ? `, aktivitas ${Math.round(activity * 100)}%` : ''})`,
             timeLabel: `Hari ${state.inGameDay}`,
           });
         }
@@ -357,6 +374,8 @@ export const useGameStore = create<GameStore>()(
           servedWeek: newWeek ? 0 : state.servedWeek ?? 0,
           weekStartDay: newWeek ? nextDay : state.weekStartDay ?? 1,
           timeOfDay: 'morning',
+          phaseElapsed: 0,
+          lostToday: 0,
           inGameDay: nextDay,
           weather: nextWeather,
           balance: Math.max(0, state.balance + net),
@@ -367,7 +386,69 @@ export const useGameStore = create<GameStore>()(
           transactions: [...newTxs, ...state.transactions].slice(0, 60),
         });
 
-        return `Hari ${nextDay} dimulai! Net operasional kemarin: ${net >= 0 ? '+' : ''}Rp${net.toLocaleString('id-ID')}`;
+        const activityNote =
+          activity < 1 && (empIncomeFull > 0 || branchIncomeFull > 0)
+            ? ` (omzet pasif hanya ${Math.round(activity * 100)}% — layani min. ${GAME_BALANCE.PASSIVE_ACTIVITY_TARGET} pelanggan/hari)`
+            : '';
+        return `Hari ${nextDay} dimulai! Net operasional kemarin: ${net >= 0 ? '+' : ''}Rp${net.toLocaleString('id-ID')}${activityNote}`;
+      },
+
+      registerLostCustomer: () => set((state) => ({ lostToday: (state.lostToday ?? 0) + 1 })),
+
+      tickClock: (paused, dtSeconds) => {
+        const state = get();
+        const result: ClockTickResult = { advanceMessage: null, leftMessages: [] };
+        if (paused || state.isMinigameOpen || dtSeconds <= 0) return result;
+
+        // 1) Kesabaran pelanggan di antrean menurun.
+        const mods = getUpgradeModifiers(state.installedUpgrades);
+        const priceFactor = Math.max(
+          0.6,
+          1 + ((state.priceMultiplier ?? 1) - 1) * GAME_BALANCE.PRICE_PATIENCE_SENSITIVITY
+        );
+        const decay = GAME_BALANCE.PATIENCE_DECAY_PER_SEC * mods.patienceDecayMult * priceFactor * dtSeconds;
+
+        let reputation = state.reputation;
+        let reviews = state.reviews ?? [];
+        let lostToday = state.lostToday ?? 0;
+        const stay: CustomerNPC[] = [];
+        for (const c of state.queue) {
+          const patience = c.patience - decay;
+          if (patience > 0) {
+            stay.push({ ...c, patience });
+            continue;
+          }
+          reputation = Math.max(0, reputation - GAME_BALANCE.LEAVE_REP_PENALTY);
+          lostToday += 1;
+          reviews = [
+            {
+              id: makeId(),
+              customerName: c.name,
+              serviceName: c.serviceName,
+              rating: 1,
+              comment: 'Antre terlalu lama, akhirnya saya pergi.',
+              timeLabel: `Hari ${state.inGameDay}`,
+              personalityLabel: c.personalityLabel ?? 'Pelanggan',
+            },
+            ...reviews,
+          ].slice(0, 30);
+          result.leftMessages.push(`${c.name} pergi karena antre terlalu lama (-${GAME_BALANCE.LEAVE_REP_PENALTY} Rep).`);
+        }
+
+        // 2) Jam in-game berjalan.
+        const elapsed = (state.phaseElapsed ?? 0) + dtSeconds;
+        set({
+          queue: stay,
+          reputation,
+          reviews,
+          lostToday,
+          phaseElapsed: Math.min(elapsed, GAME_BALANCE.PHASE_SECONDS),
+        });
+
+        if (elapsed >= GAME_BALANCE.PHASE_SECONDS) {
+          result.advanceMessage = get().advanceTime();
+        }
+        return result;
       },
 
       spawnCustomer: (npc) =>
@@ -816,33 +897,45 @@ export const useGameStore = create<GameStore>()(
     {
       name: 'tukang-cukur-save-v3',
       version: SAVE_VERSION,
-      migrate: (persisted: unknown) => {
-        const old = (persisted ?? {}) as Partial<GameStore>;
-        const day = old.inGameDay ?? 1;
-        const oldMissions = old.missions ?? [];
-        // Milestone mempertahankan progres/klaim lama; harian & mingguan dimulai segar
-        // (progres lama bersifat kumulatif sehingga salah dan 'claimed' tidak pernah ter-reset).
-        const missions = INITIAL_MISSIONS.map((tpl) => {
-          const prev = oldMissions.find((m) => m.id === tpl.id);
-          if (tpl.scope === 'milestone' && prev) {
-            return { ...tpl, progress: Math.min(tpl.target, prev.progress), claimed: prev.claimed };
-          }
-          return tpl;
-        });
-        const oldAch = old.achievements ?? [];
-        const achievements = INITIAL_ACHIEVEMENTS.map((tpl) => {
-          const prev = oldAch.find((a) => a.id === tpl.id);
-          return prev ? { ...tpl, unlocked: prev.unlocked } : tpl;
-        });
-        return {
-          ...old,
-          missions,
-          achievements,
-          servedToday: 0,
-          goodToday: 0,
-          servedWeek: 0,
-          weekStartDay: day,
-        } as GameStore;
+      migrate: (persisted: unknown, fromVersion: number) => {
+        let next = { ...((persisted ?? {}) as Partial<GameStore>) } as Partial<GameStore>;
+
+        // v<4: misi harian/mingguan & achievement lama (progres kumulatif, claimed tak pernah reset).
+        if (fromVersion < 4) {
+          const day = next.inGameDay ?? 1;
+          const oldMissions = next.missions ?? [];
+          const missions = INITIAL_MISSIONS.map((tpl) => {
+            const prev = oldMissions.find((m) => m.id === tpl.id);
+            if (tpl.scope === 'milestone' && prev) {
+              return { ...tpl, progress: Math.min(tpl.target, prev.progress), claimed: prev.claimed };
+            }
+            return tpl;
+          });
+          const oldAch = next.achievements ?? [];
+          const achievements = INITIAL_ACHIEVEMENTS.map((tpl) => {
+            const prev = oldAch.find((a) => a.id === tpl.id);
+            return prev ? { ...tpl, unlocked: prev.unlocked } : tpl;
+          });
+          next = { ...next, missions, achievements, servedToday: 0, goodToday: 0, servedWeek: 0, weekStartDay: day };
+        }
+
+        // v<5: rebalance ekonomi — karyawan lama dihitung ulang dari katalog baru.
+        // Jumlah training diturunkan dari skill (tiap training +8 skill, omzet x1.15).
+        if (fromVersion < 5) {
+          const employees = (next.employees ?? []).map((e) => {
+            const tpl = EMPLOYEE_ROLES_CATALOG.find((r) => r.role === e.role);
+            if (!tpl) return e;
+            const trainings = Math.max(0, Math.round((e.skill - tpl.baseSkill) / 8));
+            return {
+              ...e,
+              salaryPerDay: tpl.salaryPerDay,
+              passiveIncomePerDay: Math.round(tpl.passiveIncomePerDay * Math.pow(1.15, trainings)),
+            };
+          });
+          next = { ...next, employees };
+        }
+
+        return next as GameStore;
       },
       partialize: (state) => ({
         characterName: state.characterName,

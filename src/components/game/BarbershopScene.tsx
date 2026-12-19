@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, ContactShadows, RoundedBox, MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
@@ -1452,7 +1452,7 @@ function StreetEnvironment({
   );
 }
 
-export default function BarbershopScene({
+function BarbershopSceneInner({
   activeCustomer,
   queue,
   installedUpgrades,
@@ -1829,3 +1829,6 @@ export default function BarbershopScene({
     </div>
   );
 }
+
+const BarbershopScene = memo(BarbershopSceneInner);
+export default BarbershopScene;

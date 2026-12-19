@@ -37,3 +37,13 @@ Phase 1 Foundation: Next.js 14 (App Router), TypeScript, Tailwind CSS, React Thr
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY` (server-only, jangan pakai prefix `NEXT_PUBLIC_`)
 4. Klik **Deploy**.
+
+## Keseimbangan game
+
+Semua angka ritme dan ekonomi ada di `src/lib/gameData.ts`:
+
+- `GAME_BALANCE`: durasi fase waktu, kecepatan kesabaran pelanggan turun, frekuensi pelanggan datang, anggaran pelanggan, syarat omzet pasif.
+- `EMPLOYEE_ROLES_CATALOG`, `BRANCHES_CATALOG`: biaya, gaji, sewa, dan omzet pasif.
+- `UPGRADE_EFFECTS` (di bawah file): efek nyata tiap upgrade.
+
+Omzet pasif karyawan/cabang cair penuh hanya jika pemain melayani minimal `PASSIVE_ACTIVITY_TARGET` pelanggan pada hari itu; di bawahnya proporsional.

@@ -121,7 +121,7 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 800000,
     reputationBonus: 8,
     requiredLevel: 1,
-    description: 'Pencahayaan cermin LED modern + rak vanity. Reputasi +8.',
+    description: 'Cermin LED + rak vanity bikin pelanggan lebih puas: tip +15%. Reputasi +8.',
   },
   {
     slug: 'chair-classic',
@@ -130,7 +130,7 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 1500000,
     reputationBonus: 5,
     requiredLevel: 1,
-    description: 'Tambah 1 kursi barber ekstra di ruangan 3D. Reputasi +5.',
+    description: 'Kursi ekstra di ruangan 3D, kapasitas naik: pelanggan datang +10% lebih sering. Reputasi +5.',
   },
   {
     slug: 'clipper-pro',
@@ -148,7 +148,7 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 2500000,
     reputationBonus: 12,
     requiredLevel: 2,
-    description: 'Sofa tunggu kulit elegan di area tunggu. Reputasi +12.',
+    description: 'Area tunggu nyaman: kesabaran pelanggan turun 25% lebih lambat. Reputasi +12.',
   },
   {
     slug: 'ac-1pk',
@@ -157,7 +157,7 @@ export const UPGRADES_CATALOG: UpgradeCatalogItem[] = [
     cost: 3200000,
     reputationBonus: 15,
     requiredLevel: 2,
-    description: 'AC terpasang di dinding belakang toko. Reputasi +15.',
+    description: 'Toko adem: kesabaran pelanggan turun 20% lebih lambat. Reputasi +15.',
   },
 ];
 
@@ -165,55 +165,55 @@ export const EMPLOYEE_ROLES_CATALOG: EmployeeCandidate[] = [
   {
     role: 'junior_barber',
     roleLabel: 'Junior Barber',
-    hiringFee: 500000,
-    salaryPerDay: 85000,
+    hiringFee: 900000,
+    salaryPerDay: 70000,
     baseSkill: 35,
     baseSpeed: 40,
-    passiveIncomePerDay: 180000,
+    passiveIncomePerDay: 130000,
     requiredLevel: 1,
     description: 'Membantu melayani potongan standar & menambah omzet harian.',
   },
   {
     role: 'cashier',
     roleLabel: 'Cashier',
-    hiringFee: 600000,
-    salaryPerDay: 75000,
+    hiringFee: 900000,
+    salaryPerDay: 65000,
     baseSkill: 50,
     baseSpeed: 65,
-    passiveIncomePerDay: 150000,
+    passiveIncomePerDay: 120000,
     requiredLevel: 2,
     description: 'Menjaga meja kasir & upsell produk pomade/grooming.',
   },
   {
     role: 'senior_barber',
     roleLabel: 'Senior Barber',
-    hiringFee: 1200000,
-    salaryPerDay: 150000,
+    hiringFee: 2000000,
+    salaryPerDay: 130000,
     baseSkill: 68,
     baseSpeed: 62,
-    passiveIncomePerDay: 340000,
+    passiveIncomePerDay: 240000,
     requiredLevel: 3,
     description: 'Ahli fade & gaya modern dengan omzet harian jauh lebih tinggi.',
   },
   {
     role: 'master_barber',
     roleLabel: 'Master Barber',
-    hiringFee: 2500000,
-    salaryPerDay: 240000,
+    hiringFee: 3000000,
+    salaryPerDay: 200000,
     baseSkill: 88,
     baseSpeed: 80,
-    passiveIncomePerDay: 560000,
+    passiveIncomePerDay: 330000,
     requiredLevel: 5,
     description: 'Barber kelas atas untuk menarik pelanggan VIP.',
   },
   {
     role: 'supervisor',
     roleLabel: 'Supervisor',
-    hiringFee: 3000000,
-    salaryPerDay: 280000,
+    hiringFee: 3500000,
+    salaryPerDay: 230000,
     baseSkill: 80,
     baseSpeed: 85,
-    passiveIncomePerDay: 640000,
+    passiveIncomePerDay: 370000,
     requiredLevel: 6,
     description: 'Menjaga disiplin tim dan meningkatkan produktivitas toko.',
   },
@@ -221,10 +221,10 @@ export const EMPLOYEE_ROLES_CATALOG: EmployeeCandidate[] = [
     role: 'branch_manager',
     roleLabel: 'Branch Manager',
     hiringFee: 5000000,
-    salaryPerDay: 400000,
+    salaryPerDay: 300000,
     baseSkill: 92,
     baseSpeed: 90,
-    passiveIncomePerDay: 950000,
+    passiveIncomePerDay: 450000,
     requiredLevel: 7,
     description: 'Mengelola operasional cabang secara penuh.',
   },
@@ -248,7 +248,7 @@ export const BRANCHES_CATALOG: BranchCatalogItem[] = [
     name: 'Bogor Pajajaran',
     openCost: 6000000,
     rentPerDay: 120000,
-    dailyRevenueBase: 320000,
+    dailyRevenueBase: 250000,
     competitionLevel: 'Rendah',
     buyingPower: 'Menengah',
     requiredLevel: 2,
@@ -257,9 +257,9 @@ export const BRANCHES_CATALOG: BranchCatalogItem[] = [
     id: 'tangerang-serpong',
     city: 'Tangerang',
     name: 'Gading Serpong',
-    openCost: 12000000,
-    rentPerDay: 220000,
-    dailyRevenueBase: 620000,
+    openCost: 10000000,
+    rentPerDay: 200000,
+    dailyRevenueBase: 390000,
     competitionLevel: 'Sedang',
     buyingPower: 'Tinggi',
     requiredLevel: 4,
@@ -268,9 +268,9 @@ export const BRANCHES_CATALOG: BranchCatalogItem[] = [
     id: 'bandung-dago',
     city: 'Bandung',
     name: 'Bandung Dago',
-    openCost: 18000000,
-    rentPerDay: 280000,
-    dailyRevenueBase: 850000,
+    openCost: 13000000,
+    rentPerDay: 250000,
+    dailyRevenueBase: 470000,
     competitionLevel: 'Tinggi',
     buyingPower: 'Tinggi',
     requiredLevel: 5,
@@ -279,9 +279,9 @@ export const BRANCHES_CATALOG: BranchCatalogItem[] = [
     id: 'jakarta-menteng',
     city: 'Jakarta',
     name: 'Jakarta Menteng',
-    openCost: 30000000,
-    rentPerDay: 450000,
-    dailyRevenueBase: 1450000,
+    openCost: 18000000,
+    rentPerDay: 380000,
+    dailyRevenueBase: 680000,
     competitionLevel: 'Tinggi',
     buyingPower: 'Premium',
     requiredLevel: 6,
@@ -290,9 +290,9 @@ export const BRANCHES_CATALOG: BranchCatalogItem[] = [
     id: 'surabaya-tunjungan',
     city: 'Surabaya',
     name: 'Surabaya Tunjungan',
-    openCost: 42000000,
-    rentPerDay: 520000,
-    dailyRevenueBase: 1850000,
+    openCost: 22000000,
+    rentPerDay: 420000,
+    dailyRevenueBase: 760000,
     competitionLevel: 'Sedang',
     buyingPower: 'Premium',
     requiredLevel: 8,
@@ -374,3 +374,57 @@ export const SKILL_TREE_CATALOG: SkillTreeItem[] = [
 export const MAX_EMPLOYEES = 6;
 export const EMPLOYEE_TRAINING_COST = 350000;
 export const EMPLOYEE_BONUS_COST = 150000;
+
+
+/**
+ * Semua angka keseimbangan game ada di sini. Ubah di satu tempat ini kalau terasa kurang pas.
+ */
+export const GAME_BALANCE = {
+  /** Detik nyata per fase waktu (pagi/siang/sore/malam). 1 hari = 4 fase. */
+  PHASE_SECONDS: 90,
+  /** Pelanggan yang harus dilayani dalam sehari agar omzet pasif cair 100% (di bawahnya proporsional). */
+  PASSIVE_ACTIVITY_TARGET: 5,
+  /** Jeda datang pelanggan otomatis (ms). */
+  BASE_SPAWN_MS: 9000,
+  PROMO_SPAWN_MS: 6000,
+  /** Poin kesabaran yang hilang per detik saat menunggu di antrean (sebelum modifier). */
+  PATIENCE_DECAY_PER_SEC: 0.45,
+  /** Reputasi hilang jika pelanggan pergi karena menunggu terlalu lama. */
+  LEAVE_REP_PENALTY: 2,
+  /** Reputasi menambah frekuensi pelanggan datang: +min(MAX, rep/DIVISOR). */
+  REP_SPAWN_BONUS_MAX: 0.6,
+  REP_SPAWN_DIVISOR: 150,
+  /** Anggaran pelanggan = harga dasar x acak(MIN..MAX) + bonus reputasi. */
+  BUDGET_FACTOR_MIN: 0.95,
+  BUDGET_FACTOR_MAX: 1.5,
+  REP_BUDGET_BONUS_MAX: 0.25,
+  REP_BUDGET_DIVISOR: 400,
+  /** Harga di atas normal membuat pelanggan lebih cepat tidak sabar (dan sebaliknya). */
+  PRICE_PATIENCE_SENSITIVITY: 1.5,
+} as const;
+
+export interface UpgradeModifiers {
+  patienceDecayMult: number;
+  tipMult: number;
+  spawnMult: number;
+}
+
+const UPGRADE_EFFECTS: Record<string, Partial<UpgradeModifiers>> = {
+  'mirror-led': { tipMult: 1.15 },
+  'chair-classic': { spawnMult: 1.1 },
+  'sofa-leather': { patienceDecayMult: 0.75 },
+  'ac-1pk': { patienceDecayMult: 0.8 },
+  // 'clipper-pro' memengaruhi mini-game (zona presisi), bukan modifier di sini.
+};
+
+export function getUpgradeModifiers(installed: string[] | undefined): UpgradeModifiers {
+  const mods: UpgradeModifiers = { patienceDecayMult: 1, tipMult: 1, spawnMult: 1 };
+  for (const slug of installed ?? []) {
+    const e = UPGRADE_EFFECTS[slug];
+    if (!e) continue;
+    mods.patienceDecayMult *= e.patienceDecayMult ?? 1;
+    mods.tipMult *= e.tipMult ?? 1;
+    mods.spawnMult *= e.spawnMult ?? 1;
+  }
+  return mods;
+}
