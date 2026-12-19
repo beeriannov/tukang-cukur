@@ -50,6 +50,10 @@ interface GameStore extends PlayerHudState {
   achievements: AchievementItem[];
   soundEnabled: boolean;
   bestScore: number;
+  servedToday: number;
+  goodToday: number;
+  servedWeek: number;
+  weekStartDay: number;
   storyCompletedOpening: boolean;
   storySeenEvents: string[];
   mentorRelationship: number;
@@ -97,10 +101,47 @@ const INITIAL_MISSIONS: MissionItem[] = [
   { id: 'daily-10-cust', title: 'Layani 10 Pelanggan', progress: 0, target: 10, rewardCash: 150000, rewardXp: 100, claimed: false, scope: 'daily' },
   { id: 'daily-5-good', title: 'Dapatkan 5 Rating Bagus (80+)', progress: 0, target: 5, rewardCash: 100000, rewardXp: 80, claimed: false, scope: 'daily' },
   { id: 'daily-500k', title: 'Kumpulkan Omzet Rp500.000', progress: 0, target: 500000, rewardCash: 200000, rewardXp: 120, claimed: false, scope: 'daily' },
-  { id: 'hire-first', title: 'Rekrut 1 Karyawan', progress: 0, target: 1, rewardCash: 400000, rewardXp: 200, claimed: false, scope: 'weekly' },
+  { id: 'hire-first', title: 'Rekrut Karyawan Pertama', progress: 0, target: 1, rewardCash: 400000, rewardXp: 200, claimed: false, scope: 'milestone' },
   { id: 'weekly-25-cust', title: 'Target Mingguan: 25 Pelanggan', progress: 0, target: 25, rewardCash: 550000, rewardXp: 300, claimed: false, scope: 'weekly' },
-  { id: 'weekly-branch', title: 'Target Mingguan: Buka 2 Cabang', progress: 1, target: 2, rewardCash: 1200000, rewardXp: 450, claimed: false, scope: 'weekly' },
+  { id: 'weekly-branch', title: 'Miliki 2 Cabang', progress: 1, target: 2, rewardCash: 1200000, rewardXp: 450, claimed: false, scope: 'milestone' },
 ];
+
+const SAVE_VERSION = 4;
+
+interface AchievementContext {
+  served: number;
+  good: number;
+  score?: number;
+  balance: number;
+  level: number;
+}
+
+function evaluateAchievements(
+  achievements: AchievementItem[],
+  ctx: AchievementContext
+): { achievements: AchievementItem[]; bonusCash: number } {
+  let bonusCash = 0;
+  const next = achievements.map((a) => {
+    if (a.unlocked) return a;
+    const unlock =
+      (a.id === 'first-customer' && ctx.served >= 1) ||
+      (a.id === 'perfect-haircut' && (ctx.score ?? 0) >= 95) ||
+      (a.id === 'first-million' && ctx.balance >= 10000000) ||
+      (a.id === '100-happy' && ctx.good >= 100) ||
+      (a.id === 'barber-legend' && ctx.level >= 10);
+    if (!unlock) return a;
+    bonusCash += a.rewardCash;
+    return { ...a, unlocked: true };
+  });
+  return { achievements: next, bonusCash };
+}
+
+/** Reset misi sesuai scope. Milestone tidak pernah di-reset. */
+function resetMissionsByScope(missions: MissionItem[], scopes: Array<'daily' | 'weekly'>): MissionItem[] {
+  return missions.map((m) =>
+    m.scope && scopes.includes(m.scope as 'daily' | 'weekly') ? { ...m, progress: 0, claimed: false } : m
+  );
+}
 
 export const useGameStore = create<GameStore>()(
   persist(
@@ -135,6 +176,10 @@ export const useGameStore = create<GameStore>()(
       achievements: INITIAL_ACHIEVEMENTS,
       soundEnabled: true,
       bestScore: 0,
+      servedToday: 0,
+      goodToday: 0,
+      servedWeek: 0,
+      weekStartDay: 1,
       storyCompletedOpening: false,
       storySeenEvents: [],
       mentorRelationship: 10,
@@ -199,11 +244,20 @@ export const useGameStore = create<GameStore>()(
                   ...state.transactions,
                 ].slice(0, 60)
               : state.transactions;
+          const storyBalance = Math.max(0, state.balance + cashDelta);
+          const storyLevel = Math.min(10, 1 + Math.floor(newXp / 500));
+          const storyAch = evaluateAchievements(state.achievements, {
+            served: state.customersServed,
+            good: state.goodRatingsCount,
+            balance: storyBalance,
+            level: storyLevel,
+          });
           return {
-            balance: Math.max(0, state.balance + cashDelta),
+            balance: storyBalance + storyAch.bonusCash,
+            achievements: storyAch.achievements,
             reputation: Math.max(0, state.reputation + (effect.reputation ?? 0)),
             xp: newXp,
-            level: Math.min(10, 1 + Math.floor(newXp / 500)),
+            level: storyLevel,
             mentorRelationship: Math.max(0, Math.min(100, (state.mentorRelationship ?? 10) + (effect.mentorRelationship ?? 0))),
             transactions: newTx,
           };
@@ -293,7 +347,15 @@ export const useGameStore = create<GameStore>()(
               },
             ];
 
+        const newWeek = nextDay - (state.weekStartDay ?? 1) >= 7;
+        const resetScopes: Array<'daily' | 'weekly'> = newWeek ? ['daily', 'weekly'] : ['daily'];
+
         set({
+          missions: resetMissionsByScope(state.missions, resetScopes),
+          servedToday: 0,
+          goodToday: 0,
+          servedWeek: newWeek ? 0 : state.servedWeek ?? 0,
+          weekStartDay: newWeek ? nextDay : state.weekStartDay ?? 1,
           timeOfDay: 'morning',
           inGameDay: nextDay,
           weather: nextWeather,
@@ -349,6 +411,9 @@ export const useGameStore = create<GameStore>()(
           const newDailyRev = state.dailyRevenue + amountPaid;
           const newServed = state.customersServed + 1;
           const newGood = state.goodRatingsCount + (isGood ? 1 : 0);
+          const newServedToday = (state.servedToday ?? 0) + 1;
+          const newGoodToday = (state.goodToday ?? 0) + (isGood ? 1 : 0);
+          const newServedWeek = (state.servedWeek ?? 0) + 1;
           const newBalance = state.balance + amountPaid;
 
           const starRating =
@@ -402,25 +467,19 @@ export const useGameStore = create<GameStore>()(
 
           const updatedMissions = state.missions.map((m) => {
             if (m.claimed) return m;
-            if (m.id === 'daily-10-cust') return { ...m, progress: Math.min(m.target, newServed) };
-            if (m.id === 'daily-5-good') return { ...m, progress: Math.min(m.target, newGood) };
+            if (m.id === 'daily-10-cust') return { ...m, progress: Math.min(m.target, newServedToday) };
+            if (m.id === 'daily-5-good') return { ...m, progress: Math.min(m.target, newGoodToday) };
             if (m.id === 'daily-500k') return { ...m, progress: Math.min(m.target, newDailyRev) };
-            if (m.id === 'weekly-25-cust') return { ...m, progress: Math.min(m.target, newServed) };
+            if (m.id === 'weekly-25-cust') return { ...m, progress: Math.min(m.target, newServedWeek) };
             return m;
           });
 
-          let bonusCash = 0;
-          const updatedAchievements = state.achievements.map((a) => {
-            if (a.unlocked) return a;
-            const shouldUnlock =
-              (a.id === 'first-customer' && newServed >= 1) ||
-              (a.id === 'perfect-haircut' && score >= 95) ||
-              (a.id === 'first-million' && newBalance >= 10000000);
-            if (shouldUnlock) {
-              bonusCash += a.rewardCash;
-              return { ...a, unlocked: true };
-            }
-            return a;
+          const { achievements: updatedAchievements, bonusCash } = evaluateAchievements(state.achievements, {
+            served: newServed,
+            good: newGood,
+            score,
+            balance: newBalance,
+            level: newLevel,
           });
 
           return {
@@ -431,6 +490,9 @@ export const useGameStore = create<GameStore>()(
             level: newLevel,
             customersServed: newServed,
             goodRatingsCount: newGood,
+            servedToday: newServedToday,
+            goodToday: newGoodToday,
+            servedWeek: newServedWeek,
             bestScore: Math.max(state.bestScore, score),
             activeCustomer: null,
             isMinigameOpen: false,
@@ -674,10 +736,19 @@ export const useGameStore = create<GameStore>()(
           };
 
           const newXp = state.xp + m.rewardXp;
+          const claimLevel = Math.min(10, 1 + Math.floor(newXp / 500));
+          const claimBalance = state.balance + m.rewardCash;
+          const claimAch = evaluateAchievements(state.achievements, {
+            served: state.customersServed,
+            good: state.goodRatingsCount,
+            balance: claimBalance,
+            level: claimLevel,
+          });
           return {
-            balance: state.balance + m.rewardCash,
+            balance: claimBalance + claimAch.bonusCash,
+            achievements: claimAch.achievements,
             xp: newXp,
-            level: Math.min(10, 1 + Math.floor(newXp / 500)),
+            level: claimLevel,
             missions: state.missions.map((x) =>
               x.id === missionId ? { ...x, claimed: true } : x
             ),
@@ -736,10 +807,43 @@ export const useGameStore = create<GameStore>()(
           missions: INITIAL_MISSIONS,
           achievements: INITIAL_ACHIEVEMENTS,
           bestScore: 0,
+          servedToday: 0,
+          goodToday: 0,
+          servedWeek: 0,
+          weekStartDay: 1,
         }),
     }),
     {
       name: 'tukang-cukur-save-v3',
+      version: SAVE_VERSION,
+      migrate: (persisted: unknown) => {
+        const old = (persisted ?? {}) as Partial<GameStore>;
+        const day = old.inGameDay ?? 1;
+        const oldMissions = old.missions ?? [];
+        // Milestone mempertahankan progres/klaim lama; harian & mingguan dimulai segar
+        // (progres lama bersifat kumulatif sehingga salah dan 'claimed' tidak pernah ter-reset).
+        const missions = INITIAL_MISSIONS.map((tpl) => {
+          const prev = oldMissions.find((m) => m.id === tpl.id);
+          if (tpl.scope === 'milestone' && prev) {
+            return { ...tpl, progress: Math.min(tpl.target, prev.progress), claimed: prev.claimed };
+          }
+          return tpl;
+        });
+        const oldAch = old.achievements ?? [];
+        const achievements = INITIAL_ACHIEVEMENTS.map((tpl) => {
+          const prev = oldAch.find((a) => a.id === tpl.id);
+          return prev ? { ...tpl, unlocked: prev.unlocked } : tpl;
+        });
+        return {
+          ...old,
+          missions,
+          achievements,
+          servedToday: 0,
+          goodToday: 0,
+          servedWeek: 0,
+          weekStartDay: day,
+        } as GameStore;
+      },
       partialize: (state) => ({
         characterName: state.characterName,
         level: state.level,
@@ -766,6 +870,10 @@ export const useGameStore = create<GameStore>()(
         achievements: state.achievements,
         soundEnabled: state.soundEnabled,
         bestScore: state.bestScore,
+        servedToday: state.servedToday,
+        goodToday: state.goodToday,
+        servedWeek: state.servedWeek,
+        weekStartDay: state.weekStartDay,
         storyCompletedOpening: state.storyCompletedOpening,
         storySeenEvents: state.storySeenEvents,
         mentorRelationship: state.mentorRelationship,

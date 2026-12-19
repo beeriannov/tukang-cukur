@@ -152,7 +152,7 @@ export interface MissionItem {
   rewardCash: number;
   rewardXp: number;
   claimed: boolean;
-  scope?: 'daily' | 'weekly';
+  scope?: 'daily' | 'weekly' | 'milestone';
 }
 
 export interface AchievementItem {

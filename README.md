@@ -8,9 +8,22 @@ Phase 1 Foundation: Next.js 14 (App Router), TypeScript, Tailwind CSS, React Thr
    npm install
    ```
 2. Salin `.env.example` menjadi `.env.local` dan isi credentials Supabase.
-3. Jalankan SQL migration di Supabase SQL Editor:
-   - `supabase/migrations/001_init_schema.sql`
-   - `supabase/seed.sql`
+3. Jalankan SQL di Supabase SQL Editor **berurutan**:
+   1. `supabase/migrations/001_init_schema.sql`
+   2. `supabase/seed.sql`
+   3. `supabase/migrations/002_security_and_signup.sql`
+   4. `supabase/seed.sql` (jalankan lagi; aman, idempotent)
+
+   Verifikasi (SQL Editor):
+   ```sql
+   -- harus 17 | 6 | 7
+   select (select count(*) from catalog_services), (select count(*) from catalog_missions), (select count(*) from catalog_achievements);
+   -- harus ada trigger
+   select tgname from pg_trigger where tgname = 'on_auth_user_created';
+   -- harus TANPA anon/authenticated
+   select grantee from information_schema.routine_privileges where routine_name = 'complete_haircut_service';
+   ```
+   Lalu daftar akun baru dan cek tabel `profiles`, `player_wallets`, `player_stats` terisi otomatis.
 4. Jalankan server development:
    ```bash
    npm run dev

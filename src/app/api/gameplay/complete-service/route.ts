@@ -14,7 +14,14 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { branchId, serviceSlug, haircutScore } = body;
 
-    if (!branchId || !serviceSlug || typeof haircutScore !== 'number') {
+    if (
+      typeof branchId !== 'string' ||
+      typeof serviceSlug !== 'string' ||
+      typeof haircutScore !== 'number' ||
+      !Number.isFinite(haircutScore) ||
+      haircutScore < 0 ||
+      haircutScore > 100
+    ) {
       return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
     }
 

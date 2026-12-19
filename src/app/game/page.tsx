@@ -727,7 +727,7 @@ export default function GamePage() {
                     <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
                       {m.claimed && <CheckCircle2 className="text-emerald-400" size={16} />}
                       {m.title}
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${m.scope === 'weekly' ? 'bg-purple-500/20 text-purple-300' : 'bg-sky-500/20 text-sky-300'}`}>{m.scope === 'weekly' ? 'Mingguan' : 'Harian'}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${m.scope === 'weekly' ? 'bg-purple-500/20 text-purple-300' : m.scope === 'milestone' ? 'bg-amber-500/20 text-amber-300' : 'bg-sky-500/20 text-sky-300'}`}>{m.scope === 'weekly' ? 'Mingguan' : m.scope === 'milestone' ? 'Pencapaian' : 'Harian'}</span>
                     </h3>
                     <p className="text-xs text-slate-400 mt-1">
                       Reward: Rp{m.rewardCash.toLocaleString('id-ID')} + {m.rewardXp} XP

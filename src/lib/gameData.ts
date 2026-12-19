@@ -305,6 +305,8 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   { id: 'first-employee', title: 'First Employee', description: 'Rekrut karyawan pertamamu.', rewardCash: 250000, unlocked: false },
   { id: 'first-branch', title: 'First Expansion', description: 'Buka cabang kedua di luar Bekasi.', rewardCash: 1000000, unlocked: false },
   { id: 'first-million', title: 'Millionaire Barber', description: 'Kumpulkan saldo Rp10.000.000.', rewardCash: 500000, unlocked: false },
+  { id: '100-happy', title: '100 Happy Customers', description: 'Layani 100 pelanggan dengan rating 4★ ke atas (skor 80+).', rewardCash: 1000000, unlocked: false },
+  { id: 'barber-legend', title: 'Barber Legend', description: 'Capai level 10 — Barber Empire CEO.', rewardCash: 10000000, unlocked: false },
 ];
 
 export const NPC_NAMES = [
