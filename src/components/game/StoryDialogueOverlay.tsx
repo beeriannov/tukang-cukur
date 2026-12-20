@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Volume2, VolumeX, SkipForward, ChevronRight, Sparkles, SlidersHorizontal } from 'lucide-react';
-import type { AudioSettings, StoryChoice, StoryEmotion, StoryScene } from '@/types/game';
+import type { AudioSettings, StoryChoice, StoryEmotion, StoryLine, StoryScene } from '@/types/game';
 import { storyAudioManager } from '@/lib/audioManager';
 
 interface Props {
@@ -10,6 +10,11 @@ interface Props {
   audioSettings: AudioSettings;
   soundEnabled: boolean;
   onUpdateAudio: (patch: Partial<AudioSettings>) => void;
+  onShotChange?: (
+    shot: NonNullable<StoryLine['cinematicShot']>,
+    emotion: StoryEmotion,
+    speakerName: string
+  ) => void;
   onApplyChoiceEffect: (choice: StoryChoice) => void;
   onFinish: () => void;
 }
@@ -40,6 +45,7 @@ export default function StoryDialogueOverlay({
   audioSettings,
   soundEnabled,
   onUpdateAudio,
+  onShotChange,
   onApplyChoiceEffect,
   onFinish,
 }: Props) {
@@ -93,7 +99,13 @@ export default function StoryDialogueOverlay({
       clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lineIdx, replyMode, soundEnabled]);
+  }, [lineIdx, replyMode, soundEnabled, displayEmotion, displayName]);
+
+  useEffect(() => {
+    if (!replyMode && currentLine.cinematicShot) {
+      onShotChange?.(currentLine.cinematicShot, displayEmotion, displayName);
+    }
+  }, [currentLine.cinematicShot, displayEmotion, displayName, onShotChange, replyMode]);
 
   // Ensure voice stops when overlay unmounts
   useEffect(() => {

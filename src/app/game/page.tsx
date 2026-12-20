@@ -29,11 +29,31 @@ import {
 import { useGameStore } from '@/store/useGameStore';
 import HaircutMinigame from '@/components/game/HaircutMinigame';
 import StoryDialogueOverlay from '@/components/game/StoryDialogueOverlay';
-import { buildOpeningScene, getPostCutReaction, LiveReaction, STORY_EVENTS } from '@/lib/storyData';
-import { generateCharacterAppearance, generateCustomerBackstory, SPECIAL_VIP_CUSTOMERS } from '@/lib/characterFactory';
+import {
+  buildChapterOneScene,
+  buildOpeningScene,
+  CHAPTER_ONE_ID,
+  getPostCutReaction,
+  LiveReaction,
+  STORY_EVENTS,
+} from '@/lib/storyData';
+import {
+  buildChapterOneCustomer,
+  generateCharacterAppearance,
+  generateCustomerBackstory,
+  SPECIAL_VIP_CUSTOMERS,
+} from '@/lib/characterFactory';
 import { DEFAULT_AUDIO_SETTINGS, storyAudioManager } from '@/lib/audioManager';
 import type { GraphicsQuality } from '@/components/game/BarbershopScene';
-import { CAREER_TITLES, CustomerNPC, StoryChoice, StoryScene, TIME_LABELS, WEATHER_LABELS } from '@/types/game';
+import {
+  CAREER_TITLES,
+  CinematicShot,
+  CustomerNPC,
+  StoryChoice,
+  StoryScene,
+  TIME_LABELS,
+  WEATHER_LABELS,
+} from '@/types/game';
 import {
   BRANCHES_CATALOG,
   CUSTOMER_PERSONALITIES,
@@ -149,6 +169,9 @@ export default function GamePage() {
   const [showPhoneHud, setShowPhoneHud] = useState(false);
   const [burstFeedback, setBurstFeedback] = useState('');
   const [activeStoryScene, setActiveStoryScene] = useState<StoryScene | null>(null);
+  const [cinematicShot, setCinematicShot] = useState<CinematicShot | null>(null);
+  const [cinematicEmotion, setCinematicEmotion] = useState<StoryScene['lines'][number]['emotion']>('neutral');
+  const [cinematicSpeaker, setCinematicSpeaker] = useState('');
   const [liveReaction, setLiveReaction] = useState<LiveReaction | null>(null);
 
   useEffect(() => {
@@ -191,6 +214,8 @@ export default function GamePage() {
   useEffect(() => {
     if (mounted && !storyCompletedOpening) {
       setActiveStoryScene(buildOpeningScene(characterName));
+    } else if (mounted && !(storySeenEvents ?? []).includes(CHAPTER_ONE_ID)) {
+      setActiveStoryScene(buildChapterOneScene(characterName));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted]);
@@ -324,6 +349,8 @@ export default function GamePage() {
   }, [mounted, autoQueue, level, reputation, promoActive, safePriceMult, spawnIntervalMs]);
 
   const handleCallNext = () => {
+    setCinematicShot(null);
+    setSceneMode('interior');
     setCutStageProgress([0, 0, 0]);
     setLastReaction('neutral');
     setBurstFeedback('');
@@ -536,9 +563,12 @@ export default function GamePage() {
               lastReaction={lastReaction}
               hairPileCount={hairPileCount}
               quality={quality}
-              cameraView={cameraView}
-              sceneMode={sceneMode}
-              burstFeedback={burstFeedback}
+               cameraView={cameraView}
+               sceneMode={sceneMode}
+               cinematicShot={cinematicShot}
+               cinematicEmotion={cinematicEmotion}
+               cinematicSpeaker={cinematicSpeaker}
+               burstFeedback={burstFeedback}
             />
               {/* ATM Glassmorphism Top-Left Status Badge */}
               <div className="pointer-events-none absolute top-3 left-3 hidden sm:flex flex-col gap-1 px-3 py-2 rounded-xl bg-slate-950/65 backdrop-blur-md border border-slate-700/60 text-white shadow-lg">
@@ -657,7 +687,11 @@ export default function GamePage() {
                   <option value="cinematic">Cinematic</option>
                 </select>
                 <button
-                  onClick={() => setActiveStoryScene(buildOpeningScene(characterName))}
+                  onClick={() => {
+                    setSceneMode('cinematic');
+                    setCinematicShot('journey');
+                    setActiveStoryScene(buildOpeningScene(characterName));
+                  }}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 text-amber-300"
                   title="Putar Ulang Opening Cerita"
                 >
@@ -775,23 +809,59 @@ export default function GamePage() {
       {activeStoryScene && (
         <StoryDialogueOverlay
           scene={activeStoryScene}
-          audioSettings={safeAudio}
-          soundEnabled={soundEnabled}
-          onUpdateAudio={setAudioSettings}
+           audioSettings={safeAudio}
+           soundEnabled={soundEnabled}
+           onUpdateAudio={setAudioSettings}
+           onShotChange={(shot, emotion, speakerName) => {
+             setCinematicShot(shot);
+             setCinematicEmotion(emotion);
+             setCinematicSpeaker(speakerName);
+             if (shot === 'journey') setSceneMode('hybrid');
+             if (shot === 'salon-wide' || shot === 'mentor-entry' || shot === 'mentor-closeup' || shot === 'customer-arrival' || shot === 'customer-closeup') {
+               setSceneMode('interior');
+             }
+           }}
           onApplyChoiceEffect={(ch: StoryChoice) => {
             if (ch.effect) {
               applyStoryEffect(ch.effect);
               if (ch.effect.toast) setLastFeedback(ch.effect.toast);
             }
           }}
-          onFinish={() => {
-            if (activeStoryScene.id === 'opening-cinematic') {
-              markOpeningComplete();
-            } else {
-              markStoryEventSeen(activeStoryScene.id);
-            }
-            setActiveStoryScene(null);
-          }}
+           onFinish={() => {
+             if (activeStoryScene.id === 'opening-cinematic') {
+               markOpeningComplete();
+               if ((storySeenEvents ?? []).includes(CHAPTER_ONE_ID)) {
+                 setCinematicShot(null);
+                 setSceneMode('hybrid');
+                 setActiveStoryScene(null);
+               } else {
+                 setSceneMode('cinematic');
+                 setCinematicShot('salon-wide');
+                 setActiveStoryScene(buildChapterOneScene(characterName));
+               }
+             } else if (activeStoryScene.id === CHAPTER_ONE_ID) {
+               markStoryEventSeen(activeStoryScene.id);
+               setCinematicShot('gameplay-handoff');
+               setSceneMode('interior');
+               setActiveStoryScene(null);
+               setLastFeedback('Pelanggan pertama sudah datang. Mulai konsultasi sebelum mengambil clipper.');
+               const firstCustomer = buildChapterOneCustomer();
+               spawnCustomer(firstCustomer);
+               window.setTimeout(() => {
+                 const state = useGameStore.getState();
+                 if (!state.activeCustomer && state.queue.some((customer) => customer.id === firstCustomer.id)) {
+                   state.callNextCustomer();
+                   setCinematicShot(null);
+                   setSceneMode('interior');
+                 }
+               }, 650);
+             } else {
+               markStoryEventSeen(activeStoryScene.id);
+               setCinematicShot(null);
+               setSceneMode('hybrid');
+               setActiveStoryScene(null);
+             }
+           }}
         />
       )}
     </main>

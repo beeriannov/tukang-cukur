@@ -1,4 +1,11 @@
-import type { AccessoryType, BodyBuild, CharacterAppearance, HeadShape, PersonalityKey } from '@/types/game';
+import type {
+  AccessoryType,
+  BodyBuild,
+  CharacterAppearance,
+  CustomerNPC,
+  HeadShape,
+  PersonalityKey,
+} from '@/types/game';
 
 const SKIN_TONES = ['#e7b98f', '#d9a06c', '#c68652', '#a86c3e', '#8d5524', '#f1c9a5'];
 const HAIR_COLORS = ['#18181b', '#27272a', '#3b2416', '#1c1917', '#451a03'];
@@ -117,3 +124,30 @@ export const SPECIAL_VIP_CUSTOMERS: SpecialVipCustomer[] = [
     },
   },
 ];
+
+/** Pelanggan scripted untuk handoff pertama dari Chapter 1 ke minigame. */
+export function buildChapterOneCustomer(): CustomerNPC {
+  return {
+    id: 'chapter-1-dimas',
+    name: 'Dimas',
+    category: 'regular',
+    serviceSlug: 'basic-haircut',
+    serviceName: 'Basic Haircut',
+    price: 30000,
+    difficulty: 1,
+    patience: 100,
+    shirtColor: '#2563eb',
+    state: 'waiting',
+    age: 24,
+    personality: 'terburu_buru',
+    personalityLabel: 'Pelanggan Pertama',
+    quote: 'Besok saya ada interview, Bang. Jangan terlalu pendek ya.',
+    budget: 45000,
+    appearance: {
+      ...generateCharacterAppearance('Dimas Chapter 1'),
+      hairStyle: 'fade',
+      accessory: 'none',
+    },
+    backstory: 'Karyawan muda yang datang sebelum interview kerja pertamanya.',
+  };
+}

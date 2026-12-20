@@ -4,8 +4,8 @@ export function buildOpeningScene(playerName: string): StoryScene {
   const name = playerName?.trim() || 'Pemula Barber';
   return {
     id: 'opening-cinematic',
-    title: 'Babak 1 — Mimpi di Kursi Pertama',
-    tag: 'CINEMATIC OPENING',
+    title: 'Prolog — Kursi Pertama',
+    tag: 'OPENING CINEMATIC',
     lines: [
       {
         id: 'op-1',
@@ -13,8 +13,9 @@ export function buildOpeningScene(playerName: string): StoryScene {
         speakerName: 'Narator',
         roleLabel: 'Suara Hati',
         emotion: 'serious',
-        text: 'Setiap orang punya mimpi. Ada yang pengen cepat kaya, ada yang pengen terkenal. Tapi buat gue, semuanya dimulai dari satu hal sederhana... punya barbershop sendiri.',
+        text: 'Setiap barber punya potongan pertama yang nggak pernah dilupain. Buat gue, semuanya dimulai malam itu — dari trotoar basah dan sebuah lampu neon di ujung jalan.',
         voiceUrl: '/audio/vo/opening/op-1-narator.mp3',
+        cinematicShot: 'journey',
       },
       {
         id: 'op-2',
@@ -22,8 +23,9 @@ export function buildOpeningScene(playerName: string): StoryScene {
         speakerName: 'Narator',
         roleLabel: 'Pengenalan',
         emotion: 'neutral',
-        text: `Malam ini hujan turun tipis di Bekasi. Nama gue ${name}. Modal cuma nekat, semangat belajar, dan satu kesempatan kerja di kios cukur kecil pinggir jalan.`,
+        text: `Nama gue ${name}. Modal gue cuma gunting bekas, tangan yang masih kaku, dan satu kesempatan kerja di barbershop kecil pinggir jalan Bekasi.`,
         voiceUrl: '/audio/vo/opening/op-2-intro.mp3',
+        cinematicShot: 'journey',
       },
       {
         id: 'op-3',
@@ -31,8 +33,9 @@ export function buildOpeningScene(playerName: string): StoryScene {
         speakerName: 'Pak Raka',
         roleLabel: 'Pemilik Barbershop',
         emotion: 'serious',
-        text: 'Oke, mulai besok kamu pegang kursi depan. Saya nggak minta langsung jago, yang penting jujur, bersih, dan jangan sampai bikin pelanggan kapok.',
+        text: 'Mulai malam ini kamu pegang kursi depan. Saya nggak minta kamu langsung jago. Saya cuma minta: jujur, bersih, dan dengarkan pelanggan.',
         voiceUrl: '/audio/vo/opening/op-3-owner.mp3',
+        cinematicShot: 'salon-wide',
       },
       {
         id: 'op-4',
@@ -40,8 +43,9 @@ export function buildOpeningScene(playerName: string): StoryScene {
         speakerName: 'Bang Joko',
         roleLabel: 'Mentor Senior',
         emotion: 'joke',
-        text: 'Lu anak baru yang kemarin ngelamar kerja itu, kan? Tenang, tangan lu belum gemeteran kok... belum.',
+        text: 'Lu anak baru yang kemarin ngelamar kerja itu, kan? Santai. Kursinya nggak akan lari... paling pelanggannya.',
         voiceUrl: '/audio/vo/opening/op-4-mentor.mp3',
+        cinematicShot: 'mentor-entry',
       },
       {
         id: 'op-5',
@@ -51,6 +55,7 @@ export function buildOpeningScene(playerName: string): StoryScene {
         emotion: 'happy',
         text: 'Iya, Bang! Saya serius mau belajar jadi barber beneran dari nol.',
         voiceUrl: '/audio/vo/opening/op-5-player.mp3',
+        cinematicShot: 'mentor-closeup',
       },
       {
         id: 'op-6',
@@ -60,6 +65,7 @@ export function buildOpeningScene(playerName: string): StoryScene {
         emotion: 'serious',
         text: 'Bagus. Sebelum lu pegang clipper, gue mau tes dulu. Menurut lu, apa yang bikin pelanggan mau balik lagi?',
         voiceUrl: '/audio/vo/opening/op-6-question.mp3',
+        cinematicShot: 'mentor-closeup',
         choices: [
           {
             id: 'cheap',
@@ -98,6 +104,112 @@ export function buildOpeningScene(playerName: string): StoryScene {
         emotion: 'happy',
         text: 'Yuk, buka pintu toko! Pelanggan pertama sebentar lagi datang. Tunjukin hasil latihan lu.',
         voiceUrl: '/audio/vo/opening/op-7-start.mp3',
+        cinematicShot: 'gameplay-handoff',
+      },
+    ],
+  };
+}
+
+export const CHAPTER_ONE_ID = 'chapter-1-first-chair';
+
+export function buildChapterOneScene(playerName: string): StoryScene {
+  const name = playerName?.trim() || 'Pemula Barber';
+  return {
+    id: CHAPTER_ONE_ID,
+    title: 'Bab 1 — Pelanggan Pertama',
+    tag: 'STORY CHAPTER 1',
+    lines: [
+      {
+        id: 'ch1-1',
+        speaker: 'narator',
+        speakerName: 'Narator',
+        roleLabel: 'Suara Hati',
+        emotion: 'serious',
+        text: 'Pintu rolling dinaikkan. Aroma pomade, kopi sachet, dan hujan malam bercampur jadi satu. Hari pertama akhirnya dimulai.',
+        cinematicShot: 'salon-wide',
+      },
+      {
+        id: 'ch1-2',
+        speaker: 'mentor',
+        speakerName: 'Bang Joko',
+        roleLabel: 'Mentor Senior',
+        emotion: 'serious',
+        text: `${name}, lihat kursi itu. Jangan lihat sebagai kursi kosong. Lihat sebagai kesempatan bikin seseorang merasa lebih percaya diri.`,
+        cinematicShot: 'mentor-entry',
+      },
+      {
+        id: 'ch1-3',
+        speaker: 'player',
+        speakerName: name,
+        roleLabel: 'Kamu',
+        emotion: 'serious',
+        text: 'Kalau tangannya masih gemetar gimana, Bang?',
+        cinematicShot: 'mentor-closeup',
+      },
+      {
+        id: 'ch1-4',
+        speaker: 'mentor',
+        speakerName: 'Bang Joko',
+        roleLabel: 'Mentor Senior',
+        emotion: 'happy',
+        text: 'Tarik napas. Mulai dari ngobrol, dengarkan maunya, baru sentuh rambutnya. Teknik bisa dilatih, tapi rasa peduli harus datang dari lu sendiri.',
+        cinematicShot: 'mentor-closeup',
+      },
+      {
+        id: 'ch1-5',
+        speaker: 'customer',
+        speakerName: 'Dimas',
+        roleLabel: 'Pelanggan Pertama',
+        emotion: 'surprised',
+        text: 'Permisi... masih bisa potong rambut? Saya besok ada interview, Bang. Jangan terlalu pendek ya.',
+        cinematicShot: 'customer-arrival',
+      },
+      {
+        id: 'ch1-6',
+        speaker: 'player',
+        speakerName: name,
+        roleLabel: 'Kamu',
+        emotion: 'happy',
+        text: 'Bisa, Mas Dimas. Kita ngobrol dulu soal modelnya. Saya pastikan hasilnya tetap rapi dan nyaman buat interview.',
+        cinematicShot: 'customer-closeup',
+      },
+      {
+        id: 'ch1-7',
+        speaker: 'mentor',
+        speakerName: 'Bang Joko',
+        roleLabel: 'Mentor Senior',
+        emotion: 'proud',
+        text: 'Nah, begitu. Sekarang tunjukkan kalau lu bukan cuma datang buat memegang clipper. Lu datang buat melayani.',
+        cinematicShot: 'mentor-closeup',
+        choices: [
+          {
+            id: 'ch1-confident',
+            label: '“Siap, Bang. Saya mulai dari konsultasi.”',
+            replySpeaker: 'mentor',
+            replySpeakerName: 'Bang Joko',
+            replyEmotion: 'proud',
+            replyText: 'Bagus. Pelan, presisi, dan jangan takut bertanya. Kursi ini sekarang milik lu.',
+            effect: { xp: 35, mentorRelationship: 8, toast: 'Chapter 1 dimulai · +35 XP · Mentor +8' },
+          },
+          {
+            id: 'ch1-honest',
+            label: '“Saya masih belajar, tapi saya akan hati-hati.”',
+            replySpeaker: 'mentor',
+            replySpeakerName: 'Bang Joko',
+            replyEmotion: 'happy',
+            replyText: 'Jawaban jujur lebih baik daripada gaya sok jago. Gue dampingi dari samping. Lu yang pegang kendali.',
+            effect: { xp: 45, reputation: 2, mentorRelationship: 12, toast: 'Kejujuran dihargai · +45 XP · Reputasi +2' },
+          },
+        ],
+      },
+      {
+        id: 'ch1-8',
+        speaker: 'mentor',
+        speakerName: 'Bang Joko',
+        roleLabel: 'Mentor Senior',
+        emotion: 'happy',
+        text: 'Dimas sudah siap di kursi. Ambil napas terakhir, lalu mulai pelayanan pertamamu.',
+        cinematicShot: 'gameplay-handoff',
       },
     ],
   };

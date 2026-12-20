@@ -7,7 +7,8 @@ import { OrbitControls, ContactShadows, RoundedBox, MeshReflectorMaterial } from
 import * as THREE from 'three';
 import type { ComponentRef } from 'react';
 import type { Group, InstancedMesh, Mesh } from 'three';
-import { CharacterAppearance, CustomerNPC, HiredEmployee, TimeOfDay, WeatherType } from '@/types/game';
+import { CharacterAppearance, CinematicShot, CustomerNPC, HiredEmployee, StoryEmotion, TimeOfDay, WeatherType } from '@/types/game';
+import { buildChapterOneCustomer } from '@/lib/characterFactory';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -26,6 +27,9 @@ interface BarbershopSceneProps {
   quality?: GraphicsQuality;
   cameraView?: 'mirror' | 'side';
   sceneMode?: 'interior' | 'hybrid' | 'cinematic';
+  cinematicShot?: CinematicShot | null;
+  cinematicEmotion?: StoryEmotion;
+  cinematicSpeaker?: string;
   weather?: WeatherType;
   burstFeedback?: string;
 }
@@ -956,6 +960,7 @@ function CameraRig({
   chairCount,
   cameraView,
   sceneMode,
+  cinematicShot,
   controlsRef,
   userDraggingRef,
 }: {
@@ -964,6 +969,7 @@ function CameraRig({
   chairCount: number;
   cameraView: 'mirror' | 'side';
   sceneMode: 'interior' | 'hybrid' | 'cinematic';
+  cinematicShot?: CinematicShot | null;
   controlsRef: React.RefObject<ComponentRef<typeof OrbitControls> | null>;
   userDraggingRef: React.MutableRefObject<boolean>;
 }) {
@@ -1019,12 +1025,34 @@ function CameraRig({
       return;
     }
 
-    if (sceneMode === 'cinematic' && !userDraggingRef.current) {
+    if (cinematicShot && !userDraggingRef.current) {
       const t = performance.now() * 0.00022;
-      desiredPos.current.set(Math.cos(t) * 12.8, 7.2, Math.sin(t) * 12.8 + 1.8);
-      camera.position.lerp(desiredPos.current, 0.04);
+      const shot = cinematicShot;
+      if (shot === 'journey') {
+        desiredPos.current.set(Math.cos(t) * 12.8, 5.8, Math.sin(t) * 12.8 + 2.8);
+        desiredTarget.current.set(0, 1.1, 0.2);
+      } else if (shot === 'salon-wide') {
+        desiredPos.current.set(6.7, 4.25, 8.8);
+        desiredTarget.current.set(0, 1.1, -1.1);
+      } else if (shot === 'mentor-entry') {
+        desiredPos.current.set(3.35, 2.35, 3.75);
+        desiredTarget.current.set(0.9, 1.12, -1.55);
+      } else if (shot === 'mentor-closeup') {
+        desiredPos.current.set(2.45, 2.0, 1.85);
+        desiredTarget.current.set(0.85, 1.42, -1.45);
+      } else if (shot === 'customer-arrival') {
+        desiredPos.current.set(-3.55, 1.85, 3.7);
+        desiredTarget.current.set(-1.1, 1.0, 1.1);
+      } else if (shot === 'customer-closeup') {
+        desiredPos.current.set(1.45, 1.95, 0.55);
+        desiredTarget.current.set(0, 1.42, -1.72);
+      } else {
+        desiredPos.current.set(2.15, 2.08, 0.65);
+        desiredTarget.current.set(0, 1.25, -1.78);
+      }
+      camera.position.lerp(desiredPos.current, 1 - Math.exp(-3.8 * dt));
       if (controls) {
-        controls.target.lerp(HYBRID_CAM_TARGET, 0.04);
+        controls.target.lerp(desiredTarget.current, 1 - Math.exp(-3.8 * dt));
         controls.update();
       }
       return;
@@ -1468,6 +1496,9 @@ function BarbershopSceneInner({
   quality = 'high',
   cameraView = 'mirror',
   sceneMode = 'hybrid',
+  cinematicShot = null,
+  cinematicEmotion = 'neutral',
+  cinematicSpeaker = '',
   weather = 'sunny',
   burstFeedback = '',
 }: BarbershopSceneProps) {
@@ -1507,6 +1538,8 @@ function BarbershopSceneInner({
   const hasSecondChair = installedUpgrades.includes('chair-classic');
   const hasLeatherSofa = installedUpgrades.includes('sofa-leather');
   const hasAc = installedUpgrades.includes('ac-1pk');
+  const isCinematic = !!cinematicShot;
+  const chapterOneCustomer = useMemo(() => buildChapterOneCustomer(), []);
 
   const chairCount = hasSecondChair ? 2 : 1;
   const activeChairX = chairCount === 2 ? -1.45 : 0;
@@ -1529,8 +1562,9 @@ function BarbershopSceneInner({
 
   const isLampOn = timeOfDay === 'evening' || timeOfDay === 'night' || hasLedMirror;
   const weatherBoost = weather === 'rain' ? -0.14 : weather === 'hot' ? 0.1 : 0;
-  const ambientIntensity = weatherBoost +
+  const baseAmbientIntensity =
     timeOfDay === 'morning' ? 0.68 : timeOfDay === 'afternoon' ? 0.8 : timeOfDay === 'evening' ? 0.52 : 0.36;
+  const ambientIntensity = Math.max(0.18, baseAmbientIntensity + weatherBoost);
   const lightColor =
     timeOfDay === 'morning' ? '#fef3c7' : timeOfDay === 'afternoon' ? '#ffffff' : timeOfDay === 'evening' ? '#fdba74' : '#bfdbfe';
 
@@ -1545,15 +1579,34 @@ function BarbershopSceneInner({
         <color attach="background" args={[skyColor]} />
         <fog attach="fog" args={[skyColor, 18, 48]} />
         <hemisphereLight args={[lightColor, '#334155', ambientIntensity]} />
-        <directionalLight
-          position={[6, 10, 5]}
-          intensity={timeOfDay === 'night' ? 0.7 : 1.35}
+         <directionalLight
+           position={[6, 10, 5]}
+           intensity={isCinematic ? 1.55 : timeOfDay === 'night' ? 0.7 : 1.35}
           color={lightColor}
           castShadow={shadowsEnabled}
           shadow-mapSize={quality === 'ultra' ? [2048, 2048] : [1024, 1024]}
-        />
-        <directionalLight position={[-6, 4, -5]} intensity={0.48} color="#93c5fd" />
-        <pointLight position={[0, 3.3, -1.6]} intensity={isLampOn ? 2.1 : 0.9} distance={8} color="#fde68a" />
+         />
+         <directionalLight position={[-6, 4, -5]} intensity={0.48} color="#93c5fd" />
+         <pointLight position={[0, 3.3, -1.6]} intensity={isLampOn ? 2.1 : 0.9} distance={8} color="#fde68a" />
+         {isCinematic && (
+           <>
+             <spotLight
+               position={[0.9, 4.2, 1.8]}
+               target-position={[0.7, 1.1, -1.4]}
+               angle={0.42}
+               penumbra={0.8}
+               intensity={cinematicShot === 'journey' ? 0.8 : 2.4}
+               color={cinematicEmotion === 'serious' ? '#93c5fd' : '#fde68a'}
+               castShadow={shadowsEnabled}
+             />
+             <pointLight
+               position={[-2.8, 2.2, 1.4]}
+               intensity={1.1}
+               distance={6}
+               color={cinematicShot === 'customer-arrival' ? '#38bdf8' : '#f59e0b'}
+             />
+           </>
+         )}
 
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[10, 8]} />
@@ -1666,7 +1719,7 @@ function BarbershopSceneInner({
         })}
 
         {/* Player Barber (stands BEHIND customer facing the mirror!) */}
-        <RealisticAvatar
+         <RealisticAvatar
           position={
             isCutting && isWashStation
               ? [washPos[0] + 0.1, 0, washPos[2] - 1.02]
@@ -1682,7 +1735,36 @@ function BarbershopSceneInner({
           isBarber
           isCutting={isCutting}
           cutToolIndex={cutToolIndex}
-        />
+         />
+
+         {isCinematic && (
+           <RealisticAvatar
+             position={[0.92, 0, -1.0]}
+             rotationY={Math.PI}
+             shirtColor="#0ea5e9"
+             pantsColor="#0f172a"
+             hairColor="#18181b"
+             hairStyle="fade"
+             hairTex={hairTex}
+             isBarber
+             isPatrolling={cinematicShot === 'mentor-entry'}
+             lastReaction={cinematicEmotion === 'proud' || cinematicEmotion === 'happy' ? 'happy' : 'neutral'}
+           />
+         )}
+
+         {isCinematic && (cinematicShot === 'customer-arrival' || cinematicShot === 'customer-closeup' || cinematicShot === 'gameplay-handoff') && !activeCustomer && (
+           <RealisticAvatar
+             position={cinematicShot === 'customer-arrival' ? [-2.1, 0.16, 1.55] : [0, 0.18, -2.04]}
+             rotationY={Math.PI}
+             shirtColor={chapterOneCustomer.shirtColor}
+             hairTex={hairTex}
+             appearance={chapterOneCustomer.appearance}
+             isSeated={cinematicShot !== 'customer-arrival'}
+             isCaped={cinematicShot !== 'customer-arrival'}
+             hairStyle="fade"
+             lastReaction={cinematicEmotion === 'surprised' ? 'wince' : 'neutral'}
+           />
+         )}
 
         {/* Hired Barber — ACTIVELY WORKS in Chair 2 (or patrols floor if only 1 chair!) */}
         {extraBarber && chairCount === 2 ? (
@@ -1805,7 +1887,8 @@ function BarbershopSceneInner({
           isWashStation={isWashStation}
           chairCount={chairCount}
           cameraView={cameraView}
-          sceneMode={sceneMode}
+           sceneMode={sceneMode}
+           cinematicShot={cinematicShot}
           controlsRef={controlsRef}
           userDraggingRef={userDraggingRef}
         />
@@ -1830,6 +1913,16 @@ function BarbershopSceneInner({
         />
       </Canvas>
 
+      {isCinematic && (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-slate-950/75" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-slate-950/80" />
+          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-950/65 border border-amber-300/30 text-amber-200 text-[10px] font-black tracking-[0.22em] uppercase">
+            {cinematicShot === 'journey' ? 'Perjalanan' : cinematicShot === 'gameplay-handoff' ? 'Kursi Pertama' : 'Barbershop Jagoan'}
+            {cinematicSpeaker ? ` · ${cinematicSpeaker}` : ''}
+          </div>
+        </>
+      )}
       {isCutting && (
         <div className="pointer-events-none absolute top-3 left-3 px-3 py-1 rounded-full bg-amber-500/95 text-slate-950 text-xs font-black tracking-wide shadow">
           {isWashStation ? 'STASIUN KERAMAS' : cameraView === 'mirror' ? 'POV CERMIN' : 'POV SAMPING'} · {activeCustomer?.serviceName.toUpperCase()}

@@ -223,6 +223,15 @@ export type StoryEmotion =
   | 'disappointed'
   | 'proud';
 
+export type CinematicShot =
+  | 'journey'
+  | 'salon-wide'
+  | 'mentor-entry'
+  | 'mentor-closeup'
+  | 'customer-arrival'
+  | 'customer-closeup'
+  | 'gameplay-handoff';
+
 export interface StoryChoiceEffect {
   cash?: number;
   reputation?: number;
@@ -249,6 +258,7 @@ export interface StoryLine {
   emotion: StoryEmotion;
   text: string;
   voiceUrl?: string;
+  cinematicShot?: CinematicShot;
   choices?: StoryChoice[];
 }
 
