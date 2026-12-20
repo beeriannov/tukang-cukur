@@ -1,3 +1,5 @@
+> **Catatan:** model karakter belum terhubung ke game (belum ada kode yang memuatnya), jadi menaruh file di folder ini belum berefek. Yang sudah aktif: model interior toko di `public/models/props/` (lihat README di sana).
+
 # Panduan Integrasi Aset Karakter 3D AI (GLB / GLTF)
 
 Game **TUKANG CUKUR** sudah memiliki `src/lib/aiAssetLoader.ts` agar kamu bisa memasukkan karakter 3D realistis hasil AI tanpa mengubah logika gameplay.

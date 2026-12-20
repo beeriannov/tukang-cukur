@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useEffect, useMemo, useRef } from 'react';
+import { PropSlot } from './GlbProp';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, ContactShadows, RoundedBox, MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
@@ -1582,8 +1583,8 @@ function BarbershopSceneInner({
           <meshStandardMaterial map={signTex} emissive="#f59e0b" emissiveIntensity={0.25} />
         </mesh>
 
-        <PendantLamp position={[-1.45, 3.45, -1.8]} isOn={isLampOn} />
-        <PendantLamp position={[1.45, 3.45, -1.8]} isOn={isLampOn} />
+        <PropSlot propKey="pendant-lamp" position={[-1.45, 3.45, -1.8]} fallback={<PendantLamp position={[-1.45, 3.45, -1.8]} isOn={isLampOn} />} />
+        <PropSlot propKey="pendant-lamp" position={[1.45, 3.45, -1.8]} fallback={<PendantLamp position={[1.45, 3.45, -1.8]} isOn={isLampOn} />} />
 
         {/* Mirrors & Vanity Shelves */}
         {Array.from({ length: chairCount }).map((_, i) => {
@@ -1654,7 +1655,14 @@ function BarbershopSceneInner({
         {/* Barber Chairs — ALL FACING THE MIRROR */}
         {Array.from({ length: chairCount }).map((_, i) => {
           const xPos = chairCount === 2 ? (i === 0 ? -1.45 : 1.45) : 0;
-          return <BarberChair key={i} position={[xPos, 0, -2.0]} />;
+          return (
+            <PropSlot
+              key={i}
+              propKey="barber-chair"
+              position={[xPos, 0, -2.0]}
+              fallback={<BarberChair position={[xPos, 0, -2.0]} />}
+            />
+          );
         })}
 
         {/* Player Barber (stands BEHIND customer facing the mirror!) */}
@@ -1742,20 +1750,26 @@ function BarbershopSceneInner({
         />
 
         {/* Waiting Sofa */}
-        <group position={[-2.6, 0, 2.2]}>
-          <RoundedBox args={[3.4, 0.48, 0.94]} radius={0.09} position={[0, 0.28, 0]} castShadow>
-            <meshStandardMaterial color={hasLeatherSofa ? '#7c2d12' : '#475569'} roughness={hasLeatherSofa ? 0.35 : 0.8} />
-          </RoundedBox>
-          <RoundedBox args={[3.4, 0.62, 0.2]} radius={0.08} position={[0, 0.68, 0.4]} castShadow>
-            <meshStandardMaterial color={hasLeatherSofa ? '#5c1d0c' : '#334155'} roughness={hasLeatherSofa ? 0.35 : 0.8} />
-          </RoundedBox>
-          <RoundedBox args={[0.18, 0.46, 0.9]} radius={0.06} position={[-1.72, 0.46, 0]} castShadow>
-            <meshStandardMaterial color={hasLeatherSofa ? '#5c1d0c' : '#334155'} />
-          </RoundedBox>
-          <RoundedBox args={[0.18, 0.46, 0.9]} radius={0.06} position={[1.72, 0.46, 0]} castShadow>
-            <meshStandardMaterial color={hasLeatherSofa ? '#5c1d0c' : '#334155'} />
-          </RoundedBox>
-        </group>
+        <PropSlot
+          propKey="sofa"
+          position={[-2.6, 0, 2.2]}
+          fallback={
+            <group position={[-2.6, 0, 2.2]}>
+              <RoundedBox args={[3.4, 0.48, 0.94]} radius={0.09} position={[0, 0.28, 0]} castShadow>
+                <meshStandardMaterial color={hasLeatherSofa ? '#7c2d12' : '#475569'} roughness={hasLeatherSofa ? 0.35 : 0.8} />
+              </RoundedBox>
+              <RoundedBox args={[3.4, 0.62, 0.2]} radius={0.08} position={[0, 0.68, 0.4]} castShadow>
+                <meshStandardMaterial color={hasLeatherSofa ? '#5c1d0c' : '#334155'} roughness={hasLeatherSofa ? 0.35 : 0.8} />
+              </RoundedBox>
+              <RoundedBox args={[0.18, 0.46, 0.9]} radius={0.06} position={[-1.72, 0.46, 0]} castShadow>
+                <meshStandardMaterial color={hasLeatherSofa ? '#5c1d0c' : '#334155'} />
+              </RoundedBox>
+              <RoundedBox args={[0.18, 0.46, 0.9]} radius={0.06} position={[1.72, 0.46, 0]} castShadow>
+                <meshStandardMaterial color={hasLeatherSofa ? '#5c1d0c' : '#334155'} />
+              </RoundedBox>
+            </group>
+          }
+        />
 
         {queue.slice(0, 3).map((npc, i) => (
           <RealisticAvatar
@@ -1769,7 +1783,7 @@ function BarbershopSceneInner({
           />
         ))}
 
-        <CashierCounter position={[3.0, 0, 2.1]} />
+        <PropSlot propKey="cashier-counter" position={[3.0, 0, 2.1]} fallback={<CashierCounter position={[3.0, 0, 2.1]} />} />
         {hasCashier && (
           <RealisticAvatar
             position={[3.0, 0, 2.95]}
@@ -1781,10 +1795,10 @@ function BarbershopSceneInner({
 
         <StreetEnvironment weather={weather} timeOfDay={timeOfDay} asphaltTex={asphaltTex} sidewalkTex={sidewalkTex} />
         <RainEffect active={weather === 'rain'} />
-        <BarberPole position={[4.25, 0, -3.35]} />
-        <WashStation position={washPos} />
-        <GroomingRack position={[-4.84, 0, -0.35]} />
-        <PottedPlant position={[-4.2, 0, -3.15]} />
+        <PropSlot propKey="barber-pole" position={[4.25, 0, -3.35]} fallback={<BarberPole position={[4.25, 0, -3.35]} />} />
+        <PropSlot propKey="wash-station" position={washPos} fallback={<WashStation position={washPos} />} />
+        <PropSlot propKey="grooming-rack" position={[-4.84, 0, -0.35]} fallback={<GroomingRack position={[-4.84, 0, -0.35]} />} />
+        <PropSlot propKey="potted-plant" position={[-4.2, 0, -3.15]} fallback={<PottedPlant position={[-4.2, 0, -3.15]} />} />
 
         <CameraRig
           isCutting={isCutting}

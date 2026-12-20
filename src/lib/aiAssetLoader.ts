@@ -1,4 +1,8 @@
 /**
+ * CATATAN: registry karakter ini BELUM dipakai oleh game (belum ada komponen yang memuat GLB karakter).
+ * Untuk model properti/interior toko, lihat src/lib/propModels.ts dan public/models/props/README.md.
+ */
+/**
  * AI 3D Character Asset Registry (GLB / GLTF)
  *
  * Cara menambahkan model 3D dari Meshy AI / Tripo AI / Mixamo:

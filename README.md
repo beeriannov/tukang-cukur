@@ -56,6 +56,12 @@ Semua angka ritme dan ekonomi ada di `src/lib/gameData.ts`:
 
 Omzet pasif karyawan/cabang cair penuh hanya jika pemain melayani minimal `PASSIVE_ACTIVITY_TARGET` pelanggan pada hari itu; di bawahnya proporsional.
 
+## Model 3D (GLB) untuk interior toko
+
+Taruh file GLB di `public/models/props/` dengan nama sesuai slot (mis. `sofa.glb`), lalu push.
+Daftar slot, ukuran target, dan cara pakai ada di `public/models/props/README.md`.
+Jika file tidak ada atau rusak, game otomatis memakai versi bawaan.
+
 ## Struktur kode game
 
 - `src/app/game/page.tsx`: halaman utama (tab Studio 3D, jam, antrean, minigame).
