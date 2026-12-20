@@ -21,6 +21,7 @@ import {
   EMPLOYEE_BONUS_COST,
   EMPLOYEE_TRAINING_COST,
   GAME_BALANCE,
+  INITIAL_MISSIONS,
   getUpgradeModifiers,
   MAX_EMPLOYEES,
   CUSTOMER_PERSONALITIES,
@@ -31,6 +32,7 @@ import {
   SKILL_TREE_CATALOG,
   UPGRADES_CATALOG,
 } from '@/lib/gameData';
+import { levelFromXp } from '@/lib/gameRules';
 
 export interface ClockTickResult {
   advanceMessage: string | null;
@@ -108,16 +110,7 @@ interface GameStore extends PlayerHudState {
 const TIME_ORDER: TimeOfDay[] = ['morning', 'afternoon', 'evening', 'night'];
 const WEATHER_ORDER: WeatherType[] = ['sunny', 'rain', 'hot'];
 
-const INITIAL_MISSIONS: MissionItem[] = [
-  { id: 'daily-10-cust', title: 'Layani 10 Pelanggan', progress: 0, target: 10, rewardCash: 150000, rewardXp: 100, claimed: false, scope: 'daily' },
-  { id: 'daily-5-good', title: 'Dapatkan 5 Rating Bagus (80+)', progress: 0, target: 5, rewardCash: 100000, rewardXp: 80, claimed: false, scope: 'daily' },
-  { id: 'daily-500k', title: 'Kumpulkan Omzet Rp500.000', progress: 0, target: 500000, rewardCash: 200000, rewardXp: 120, claimed: false, scope: 'daily' },
-  { id: 'hire-first', title: 'Rekrut Karyawan Pertama', progress: 0, target: 1, rewardCash: 400000, rewardXp: 200, claimed: false, scope: 'milestone' },
-  { id: 'weekly-25-cust', title: 'Target Mingguan: 25 Pelanggan', progress: 0, target: 25, rewardCash: 550000, rewardXp: 300, claimed: false, scope: 'weekly' },
-  { id: 'weekly-branch', title: 'Miliki 2 Cabang', progress: 1, target: 2, rewardCash: 1200000, rewardXp: 450, claimed: false, scope: 'milestone' },
-];
-
-const SAVE_VERSION = 5;
+export const SAVE_VERSION = 5;
 
 interface AchievementContext {
   served: number;
@@ -258,7 +251,7 @@ export const useGameStore = create<GameStore>()(
                 ].slice(0, 60)
               : state.transactions;
           const storyBalance = Math.max(0, state.balance + cashDelta);
-          const storyLevel = Math.min(10, 1 + Math.floor(newXp / 500));
+          const storyLevel = levelFromXp(newXp);
           const storyAch = evaluateAchievements(state.achievements, {
             served: state.customersServed,
             good: state.goodRatingsCount,
@@ -817,7 +810,7 @@ export const useGameStore = create<GameStore>()(
           };
 
           const newXp = state.xp + m.rewardXp;
-          const claimLevel = Math.min(10, 1 + Math.floor(newXp / 500));
+          const claimLevel = levelFromXp(newXp);
           const claimBalance = state.balance + m.rewardCash;
           const claimAch = evaluateAchievements(state.achievements, {
             served: state.customersServed,

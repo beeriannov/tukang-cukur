@@ -35,8 +35,16 @@ Phase 1 Foundation: Next.js 14 (App Router), TypeScript, Tailwind CSS, React Thr
 3. Tambahkan environment variables:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` (server-only, jangan pakai prefix `NEXT_PUBLIC_`)
 4. Klik **Deploy**.
+
+## Cloud save
+
+- Game bisa dimainkan **tanpa login** (mode tamu, progres di perangkat).
+- Setelah login, progres otomatis disimpan ke tabel `game_saves` (slot `autosave`) tiap 10 detik dan saat tab ditutup/disembunyikan.
+- Login di perangkat lain: jika perangkat baru, save cloud dimuat otomatis; jika kedua sisi sudah dimainkan dan berbeda, muncul dialog untuk memilih.
+- API: `GET/PUT /api/save` (butuh login, memakai RLS "Own saves", tanpa service key). Isi save divalidasi di `src/lib/saveSchema.ts`.
+- Syarat database: jalankan `001`, `seed.sql`, `002`, `seed.sql` (lihat bagian Supabase). Trigger di 002 membuat profil otomatis; tanpa profil, simpan akan gagal dengan pesan jelas.
+- Catatan: ini game single-player, jadi isi save bisa diubah pemain sendiri. Jangan dipakai untuk leaderboard yang harus adil.
 
 ## Keseimbangan game
 
@@ -47,3 +55,21 @@ Semua angka ritme dan ekonomi ada di `src/lib/gameData.ts`:
 - `UPGRADE_EFFECTS` (di bawah file): efek nyata tiap upgrade.
 
 Omzet pasif karyawan/cabang cair penuh hanya jika pemain melayani minimal `PASSIVE_ACTIVITY_TARGET` pelanggan pada hari itu; di bawahnya proporsional.
+
+## Struktur kode game
+
+- `src/app/game/page.tsx`: halaman utama (tab Studio 3D, jam, antrean, minigame).
+- `src/components/game/tabs/`: tab Misi, Upgrade, Karyawan, Cabang, Karier, Bisnis & Kas (masing-masing membaca store sendiri).
+- `src/lib/gameRules.ts`: aturan murni (XP/level, tip, reputasi, net pasif, laporan) untuk dites.
+- `src/lib/gameData.ts`: katalog dan angka keseimbangan.
+- `src/store/useGameStore.ts`: state game + migrasi save.
+- `src/lib/cloudSave.ts`, `src/app/api/save/route.ts`, `src/lib/saveSchema.ts`: cloud save.
+
+## Cek kualitas
+
+```bash
+npm run check      # typecheck + lint + tes
+npm test           # hanya tes (vitest)
+```
+
+Tes ada di folder `tests/`: aturan game murni (`src/lib/gameRules.ts`), logika store (jam, kesabaran, misi, migrasi save), dan kesesuaian katalog client dengan `supabase/seed.sql`.

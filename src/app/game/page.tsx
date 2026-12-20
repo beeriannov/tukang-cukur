@@ -1,10 +1,10 @@
 'use client';
 import { makeId } from '@/lib/audio';
+import { calcServiceOutcome, levelFromXp, xpProgressPercent, type ReportRange } from '@/lib/gameRules';
 
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Users,
   Wallet,
   Star,
   Award,
@@ -12,7 +12,6 @@ import {
   Clock,
   Volume2,
   VolumeX,
-  CheckCircle2,
   ShoppingBag,
   ReceiptText,
   Target,
@@ -20,15 +19,11 @@ import {
   UserPlus,
   Building2,
   Trophy,
-  RotateCcw,
   Brush,
   Camera,
   Sun,
   CloudRain,
   Flame,
-  TrendingUp,
-  Gift,
-  MessageSquare,
   Clapperboard,
 } from 'lucide-react';
 import { useGameStore } from '@/store/useGameStore';
@@ -42,20 +37,25 @@ import { CAREER_TITLES, CustomerNPC, StoryChoice, StoryScene, TIME_LABELS, WEATH
 import {
   BRANCHES_CATALOG,
   CUSTOMER_PERSONALITIES,
-  EMPLOYEE_ROLES_CATALOG,
   GAME_BALANCE,
   getUpgradeModifiers,
   NPC_NAMES,
   NPC_SHIRT_COLORS,
   SERVICES_CATALOG,
-  SKILL_TREE_CATALOG,
   UPGRADES_CATALOG,
 } from '@/lib/gameData';
 
+import MissionsTab from '@/components/game/tabs/MissionsTab';
+import UpgradesTab from '@/components/game/tabs/UpgradesTab';
+import EmployeesTab from '@/components/game/tabs/EmployeesTab';
+import BranchesTab from '@/components/game/tabs/BranchesTab';
+import CareerTab from '@/components/game/tabs/CareerTab';
+import FinanceTab from '@/components/game/tabs/FinanceTab';
+// Dimuat terpisah supaya library Supabase tidak membebani load awal halaman game.
+const CloudSaveBar = dynamic(() => import('@/components/game/CloudSaveBar'), { ssr: false });
 const BarbershopScene = dynamic(() => import('@/components/game/BarbershopScene'), { ssr: false });
 
 type ActiveTab = 'studio' | 'missions' | 'upgrades' | 'employees' | 'branches' | 'finance' | 'career';
-type ReportRange = 'daily' | 'weekly' | 'monthly';
 
 let sweepAudioCtx: AudioContext | null = null;
 function playSweepSound() {
@@ -97,15 +97,12 @@ export default function GamePage() {
     reputation,
     balance,
     dailyRevenue,
-    customersServed,
     inGameDay,
     timeOfDay,
     weather,
     priceMultiplier,
     promoActive,
-    utilityBillPerDay,
     reviews,
-    dailyHistory,
     queue,
     activeCustomer,
     isMinigameOpen,
@@ -113,9 +110,7 @@ export default function GamePage() {
     unlockedSkills,
     employees,
     ownedBranches,
-    transactions,
     missions,
-    achievements,
     soundEnabled,
     storyCompletedOpening,
     storySeenEvents,
@@ -130,21 +125,9 @@ export default function GamePage() {
     callNextCustomer,
     closeMinigame,
     finishCustomer,
-    buyUpgrade,
-    hireEmployee,
-    trainEmployee,
-    giveBonusEmployee,
-    fireEmployee,
-    openBranch,
-    claimMission,
-    unlockSkill,
     advanceTime,
     toggleSound,
-    setPriceMultiplier,
-    togglePromo,
     cycleWeather,
-    resetLocalProgress,
-    tickClock,
     registerLostCustomer,
     phaseElapsed,
     lostToday,
@@ -202,7 +185,6 @@ export default function GamePage() {
   const sceneQueue = useMemo(() => queue, [queueKey]);
 
   const safeReviews = reviews ?? [];
-  const safeHistory = dailyHistory ?? [];
   const safeWeather = weather ?? 'sunny';
   const safeAudio = audioSettings ?? DEFAULT_AUDIO_SETTINGS;
 
@@ -236,12 +218,6 @@ export default function GamePage() {
 
   const safePriceMult = priceMultiplier ?? 1.0;
   const safeSkills = unlockedSkills ?? [];
-  const spentSkillPoints = safeSkills.reduce((sum, id) => {
-    const item = SKILL_TREE_CATALOG.find((x) => x.id === id);
-    return sum + (item?.costPoints ?? 1);
-  }, 0);
-  const availableSkillPoints = Math.max(0, level - spentSkillPoints);
-
   const avgRating =
     safeReviews.length > 0
       ? (safeReviews.reduce((s, r) => s + r.rating, 0) / safeReviews.length).toFixed(1)
@@ -382,18 +358,16 @@ export default function GamePage() {
     const skillTipBoost = safeSkills.includes('charisma') ? 1.25 : 1.0;
     const tipMult = (pTpl?.tipMultiplier ?? 1.0) * skillTipBoost * upgradeMods.tipMult;
     const svcData = SERVICES_CATALOG.find((x) => x.slug === activeCustomer.serviceSlug);
-    const tip =
-      score >= 90
-        ? Math.round(activeCustomer.price * 0.25 * tipMult)
-        : score >= 75
-        ? Math.round(activeCustomer.price * 0.1 * tipMult)
-        : 0;
-    const totalPaid = activeCustomer.price + tip;
-    const baseXp = Math.max(12, Math.round((svcData?.xpReward ?? 25) * (0.5 + score / 100)));
-    const xpEarned = safeSkills.includes('master-blend') ? Math.round(baseXp * 1.2) : baseXp;
-    const repBonusSkill = safeSkills.includes('reputation-boost') && score >= 80 ? 1 : 0;
-    const repAdded = (score >= 80 ? svcData?.reputationReward ?? 3 : score >= 60 ? 1 : -1) + repBonusSkill;
-    const newLevel = Math.min(10, 1 + Math.floor((xp + xpEarned) / 500));
+    const { totalPaid, xpEarned, repAdded } = calcServiceOutcome({
+      price: activeCustomer.price,
+      score,
+      tipMultiplier: tipMult,
+      xpReward: svcData?.xpReward ?? 25,
+      reputationReward: svcData?.reputationReward ?? 3,
+      hasMasterBlend: safeSkills.includes('master-blend'),
+      hasReputationBoost: safeSkills.includes('reputation-boost'),
+    });
+    const newLevel = levelFromXp(xp + xpEarned);
 
     finishCustomer(
       activeCustomer.name,
@@ -428,33 +402,9 @@ export default function GamePage() {
     );
   }
 
-  const xpProgressPct = ((xp % 500) / 500) * 100;
+  const xpProgressPct = xpProgressPercent(xp);
   const careerTitle = CAREER_TITLES[level] ?? 'Beginner Barber';
   const claimableMissionsCount = missions.filter((m) => !m.claimed && m.progress >= m.target).length;
-  const utilityTotal = (utilityBillPerDay ?? 25000) * Math.max(1, ownedBranches.length);
-  const passiveDailyNet =
-    employees.reduce((s, e) => s + e.passiveIncomePerDay - e.salaryPerDay, 0) +
-    ownedBranches.reduce((s, id) => {
-      const b = BRANCHES_CATALOG.find((x) => x.id === id);
-      return s + (b ? b.dailyRevenueBase - b.rentPerDay : 0);
-    }, 0) -
-    utilityTotal;
-
-  // Report aggregation for Business Dashboard
-  const filteredHistory =
-    reportRange === 'daily'
-      ? safeHistory.slice(-1)
-      : reportRange === 'weekly'
-      ? safeHistory.slice(-7)
-      : safeHistory.slice(-30);
-  const reportRev =
-    filteredHistory.reduce((s, h) => s + h.revenue, 0) || dailyRevenue;
-  const reportExp = filteredHistory.reduce((s, h) => s + h.expense, 0);
-  const reportNet = reportRev - reportExp;
-  const reportCust = filteredHistory.reduce((s, h) => s + h.customers, 0);
-
-  const chartPoints = safeHistory.slice(-10);
-  const maxChartVal = Math.max(100000, ...chartPoints.map((p) => p.revenue));
   const WeatherIcon = safeWeather === 'rain' ? CloudRain : safeWeather === 'hot' ? Flame : Sun;
 
   return (
@@ -538,6 +488,8 @@ export default function GamePage() {
             </div>
           </div>
         </header>
+
+        <CloudSaveBar />
 
         <nav className="flex gap-2 overflow-x-auto pb-1">
           {[
@@ -789,489 +741,17 @@ export default function GamePage() {
           </div>
         )}
 
-        {activeTab === 'missions' && (
-          <div className="grid gap-3">
-            {missions.map((m) => {
-              const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
-              const canClaim = !m.claimed && m.progress >= m.target;
-              return (
-                <div
-                  key={m.id}
-                  className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-4"
-                >
-                  <div className="flex-1 min-w-[220px]">
-                    <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
-                      {m.claimed && <CheckCircle2 className="text-emerald-400" size={16} />}
-                      {m.title}
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${m.scope === 'weekly' ? 'bg-purple-500/20 text-purple-300' : m.scope === 'milestone' ? 'bg-amber-500/20 text-amber-300' : 'bg-sky-500/20 text-sky-300'}`}>{m.scope === 'weekly' ? 'Mingguan' : m.scope === 'milestone' ? 'Pencapaian' : 'Harian'}</span>
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Reward: Rp{m.rewardCash.toLocaleString('id-ID')} + {m.rewardXp} XP
-                    </p>
-                    <div className="h-2 w-full bg-slate-800 rounded-full mt-2 overflow-hidden">
-                      <div className="h-full bg-amber-400 transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      {m.progress.toLocaleString('id-ID')} / {m.target.toLocaleString('id-ID')} ({pct}%)
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => claimMission(m.id)}
-                    disabled={!canClaim}
-                    className={`px-4 py-2 rounded-xl text-sm font-bold ${
-                      m.claimed
-                        ? 'bg-emerald-500/15 text-emerald-400'
-                        : canClaim
-                        ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                        : 'bg-slate-800 text-slate-500'
-                    }`}
-                  >
-                    {m.claimed ? 'Diklaim' : canClaim ? 'Klaim Reward' : 'Belum Selesai'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {activeTab === 'missions' && <MissionsTab />}
 
-        {activeTab === 'upgrades' && (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {UPGRADES_CATALOG.map((item) => {
-              const owned = installedUpgrades.includes(item.slug);
-              const locked = level < item.requiredLevel;
-              return (
-                <div
-                  key={item.slug}
-                  className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-bold text-base">{item.name}</h3>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-semibold">
-                        Lv.{item.requiredLevel}+
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-1">{item.description}</p>
-                  </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                    <span className="font-bold text-sm text-emerald-400">
-                      Rp{item.cost.toLocaleString('id-ID')}
-                    </span>
-                    <button
-                      disabled={owned || locked || balance < item.cost}
-                      onClick={() => {
-                        const res = buyUpgrade(item.slug);
-                        setLastFeedback(res.message);
-                      }}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
-                        owned
-                          ? 'bg-emerald-500/15 text-emerald-400'
-                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-40'
-                      }`}
-                    >
-                      {owned ? 'Terpasang' : locked ? `Butuh Lv.${item.requiredLevel}` : 'Beli & Pasang'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {activeTab === 'upgrades' && <UpgradesTab onFeedback={setLastFeedback} />}
 
-        {activeTab === 'employees' && (
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                <h3 className="font-bold text-base flex items-center gap-2">
-                  <Users size={18} className="text-amber-400" /> Tim Saat Ini ({employees.length}/6)
-                </h3>
-                <span className="text-xs text-emerald-400 font-semibold">
-                  Net Pasif/Hari maks. (butuh ≥{GAME_BALANCE.PASSIVE_ACTIVITY_TARGET} pelanggan/hari; termasuk Listrik/Air): {passiveDailyNet >= 0 ? '+' : ''}Rp{passiveDailyNet.toLocaleString('id-ID')}
-                </span>
-              </div>
-              {employees.length === 0 ? (
-                <p className="text-sm text-slate-400">Belum ada karyawan. Rekrut di bawah untuk menambah omzet harian otomatis!</p>
-              ) : (
-                <div className="grid sm:grid-cols-2 gap-3">
-                  {employees.map((emp) => (
-                    <div key={emp.id} className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex flex-col gap-2">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-bold text-sm">{emp.name}</p>
-                          <p className="text-xs text-amber-300">{emp.roleLabel} · Skill {emp.skill} · Speed {emp.speed}</p>
-                        </div>
-                        <span className="text-xs text-emerald-400 font-semibold">
-                          +Rp{emp.passiveIncomePerDay.toLocaleString('id-ID')}/hr
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400">
-                        Gaji: Rp{emp.salaryPerDay.toLocaleString('id-ID')}/hr · Kepuasan: {emp.satisfaction}%
-                      </p>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => setLastFeedback(trainEmployee(emp.id).message)}
-                          className="flex-1 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-xs font-semibold"
-                        >
-                          Training (350rb)
-                        </button>
-                        <button
-                          onClick={() => setLastFeedback(giveBonusEmployee(emp.id).message)}
-                          className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold"
-                        >
-                          <Gift size={12} /> Bonus
-                        </button>
-                        <button
-                          onClick={() => fireEmployee(emp.id)}
-                          className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold"
-                        >
-                          PHK
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+        {activeTab === 'employees' && <EmployeesTab onFeedback={setLastFeedback} />}
 
-            <h3 className="font-bold text-sm text-slate-300">Lowongan & Rekrutmen</h3>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {EMPLOYEE_ROLES_CATALOG.map((cand) => {
-                const locked = level < cand.requiredLevel;
-                return (
-                  <div key={cand.role} className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between gap-3">
-                    <div>
-                      <div className="flex items-start justify-between">
-                        <h4 className="font-bold text-base">{cand.roleLabel}</h4>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-semibold">
-                          Lv.{cand.requiredLevel}+
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1">{cand.description}</p>
-                      <p className="text-xs text-emerald-400 mt-2">
-                        Est. Omzet: +Rp{cand.passiveIncomePerDay.toLocaleString('id-ID')}/hari
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        Gaji: Rp{cand.salaryPerDay.toLocaleString('id-ID')}/hari
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                      <span className="font-bold text-xs text-white">
-                        Biaya: Rp{cand.hiringFee.toLocaleString('id-ID')}
-                      </span>
-                      <button
-                        disabled={locked || balance < cand.hiringFee}
-                        onClick={() => setLastFeedback(hireEmployee(cand.role).message)}
-                        className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 text-xs font-bold"
-                      >
-                        {locked ? `Lv.${cand.requiredLevel}` : 'Rekrut'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        {activeTab === 'branches' && <BranchesTab onFeedback={setLastFeedback} />}
 
-        {activeTab === 'branches' && (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {BRANCHES_CATALOG.map((branch) => {
-              const owned = ownedBranches.includes(branch.id);
-              const locked = level < branch.requiredLevel;
-              const netPerDay = branch.dailyRevenueBase - branch.rentPerDay;
-              return (
-                <div key={branch.id} className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between gap-3">
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-[11px] text-amber-300 font-semibold">{branch.city}</p>
-                        <h3 className="font-bold text-base">{branch.name}</h3>
-                      </div>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">
-                        Lv.{branch.requiredLevel}+
-                      </span>
-                    </div>
-                    <div className="mt-2 space-y-1 text-xs text-slate-400">
-                      <p>Persaingan: <strong className="text-slate-200">{branch.competitionLevel}</strong> · Daya beli: <strong className="text-slate-200">{branch.buyingPower}</strong></p>
-                      <p>Sewa: Rp{branch.rentPerDay.toLocaleString('id-ID')}/hari</p>
-                      {branch.dailyRevenueBase > 0 && (
-                        <p className="text-emerald-400">Est. Profit Bersih: +Rp{netPerDay.toLocaleString('id-ID')}/hari</p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                    <span className="font-bold text-sm text-white">
-                      {branch.openCost === 0 ? 'Cabang Utama' : `Rp${branch.openCost.toLocaleString('id-ID')}`}
-                    </span>
-                    <button
-                      disabled={owned || locked || balance < branch.openCost}
-                      onClick={() => setLastFeedback(openBranch(branch.id).message)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${
-                        owned
-                          ? 'bg-emerald-500/15 text-emerald-400'
-                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-40'
-                      }`}
-                    >
-                      {owned ? 'Beroperasi' : locked ? `Butuh Lv.${branch.requiredLevel}` : 'Buka Cabang'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {activeTab === 'career' && <CareerTab onFeedback={setLastFeedback} />}
 
-        {activeTab === 'career' && (
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs text-slate-400">Posisi Saat Ini ({characterName})</p>
-                <h3 className="text-xl font-black text-amber-400">Lv.{level} · {careerTitle}</h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  Total pelanggan: {customersServed} · Rating rata-rata: {avgRating}★ · Cabang: {ownedBranches.length}
-                </p>
-              </div>
-              <button
-                onClick={resetLocalProgress}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold"
-              >
-                <RotateCcw size={14} /> Reset Progres Lokal
-              </button>
-            </div>
-
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-base text-sky-300">Skill Tree Barber</h3>
-                  <p className="text-xs text-slate-400">Dapat 1 Skill Point setiap naik level. Bonus langsung aktif di gameplay!</p>
-                </div>
-                <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold">
-                  Skill Point Tersedia: {availableSkillPoints}
-                </span>
-              </div>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {SKILL_TREE_CATALOG.map((sk) => {
-                  const unlocked = safeSkills.includes(sk.id);
-                  const lockedLvl = level < sk.requiredLevel;
-                  const canBuy = !unlocked && !lockedLvl && availableSkillPoints >= sk.costPoints;
-                  return (
-                    <div
-                      key={sk.id}
-                      className={`rounded-xl border p-3 flex flex-col justify-between gap-2 ${
-                        unlocked
-                          ? 'bg-sky-500/10 border-sky-400/40'
-                          : 'bg-slate-950 border-slate-800'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-semibold">
-                            {sk.branch} · Lv.{sk.requiredLevel}+
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-semibold">
-                            {sk.costPoints} SP
-                          </span>
-                        </div>
-                        <h4 className="font-bold text-sm mt-1.5">{sk.name}</h4>
-                        <p className="text-[11px] text-slate-400 mt-0.5">{sk.description}</p>
-                      </div>
-                      <button
-                        disabled={!canBuy}
-                        onClick={() => setLastFeedback(unlockSkill(sk.id).message)}
-                        className={`w-full py-1.5 rounded-lg text-xs font-bold ${
-                          unlocked
-                            ? 'bg-emerald-500/15 text-emerald-400'
-                            : canBuy
-                            ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                            : 'bg-slate-800 text-slate-500'
-                        }`}
-                      >
-                        {unlocked ? 'Aktif' : lockedLvl ? `Butuh Lv.${sk.requiredLevel}` : `Buka (${sk.costPoints} SP)`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {achievements.map((a) => (
-                <div
-                  key={a.id}
-                  className={`rounded-2xl border p-4 ${
-                    a.unlocked
-                      ? 'bg-emerald-500/10 border-emerald-500/40'
-                      : 'bg-slate-900 border-slate-800 opacity-75'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-sm">{a.title}</h4>
-                    <Trophy size={16} className={a.unlocked ? 'text-amber-400' : 'text-slate-600'} />
-                  </div>
-                  <p className="text-xs text-slate-400 mt-1">{a.description}</p>
-                  <p className="text-xs font-semibold text-emerald-400 mt-2">
-                    Reward: Rp{a.rewardCash.toLocaleString('id-ID')} {a.unlocked ? '· Terbuka!' : ''}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'finance' && (
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-bold text-base flex items-center gap-2">
-                  <TrendingUp size={18} className="text-sky-400" /> Laporan Bisnis
-                </h3>
-                <div className="flex gap-1.5">
-                  {(['daily', 'weekly', 'monthly'] as ReportRange[]).map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => setReportRange(r)}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold ${
-                        reportRange === r ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300'
-                      }`}
-                    >
-                      {r === 'daily' ? 'Harian' : r === 'weekly' ? 'Mingguan' : 'Bulanan'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
-                  <p className="text-[10px] text-slate-400">Pendapatan</p>
-                  <p className="font-bold text-sm text-emerald-400">Rp{reportRev.toLocaleString('id-ID')}</p>
-                </div>
-                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
-                  <p className="text-[10px] text-slate-400">Pengeluaran</p>
-                  <p className="font-bold text-sm text-rose-400">Rp{reportExp.toLocaleString('id-ID')}</p>
-                </div>
-                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
-                  <p className="text-[10px] text-slate-400">Laba Bersih</p>
-                  <p className={`font-bold text-sm ${reportNet >= 0 ? 'text-amber-300' : 'text-rose-400'}`}>
-                    {reportNet >= 0 ? '+' : ''}Rp{reportNet.toLocaleString('id-ID')}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
-                  <p className="text-[10px] text-slate-400">Rating Toko / Pelanggan</p>
-                  <p className="font-bold text-sm text-sky-300">{avgRating}★ · {reportCust} org</p>
-                </div>
-              </div>
-
-              {/* Simple SVG trend chart */}
-              {chartPoints.length > 0 && (
-                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
-                  <p className="text-[11px] text-slate-400 mb-2">Grafik Pendapatan ({chartPoints.length} Hari Terakhir)</p>
-                  <div className="flex items-end gap-2 h-24">
-                    {chartPoints.map((pt) => {
-                      const pct = Math.max(8, Math.round((pt.revenue / maxChartVal) * 100));
-                      return (
-                        <div key={pt.day} className="flex-1 flex flex-col items-center gap-1">
-                          <div
-                            className="w-full rounded-t bg-sky-400/80 hover:bg-amber-400 transition-all"
-                            style={{ height: `${pct}%` }}
-                            title={`Hari ${pt.day}: Rp${pt.revenue.toLocaleString('id-ID')}`}
-                          />
-                          <span className="text-[9px] text-slate-500">H{pt.day}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Pricing & Promo Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-300">Tarif Layanan:</span>
-                  <button
-                    onClick={() => setPriceMultiplier(safePriceMult - 0.1)}
-                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold"
-                  >
-                    -10%
-                  </button>
-                  <span className="text-xs font-bold text-amber-300 w-12 text-center">
-                    {Math.round(safePriceMult * 100)}%
-                  </span>
-                  <button
-                    onClick={() => setPriceMultiplier(safePriceMult + 0.1)}
-                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold"
-                  >
-                    +10%
-                  </button>
-                </div>
-                <button
-                  onClick={togglePromo}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                    promoActive
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                      : 'bg-slate-800 text-slate-300 border-slate-700'
-                  }`}
-                >
-                  Promo Diskon 15%: {promoActive ? 'AKTIF' : 'OFF'}
-                </button>
-                <span className="text-[11px] text-slate-400">
-                  Tagihan Listrik/Air: Rp{utilityTotal.toLocaleString('id-ID')}/hari
-                </span>
-              </div>
-            </div>
-
-            {/* Customer Reviews */}
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-              <h3 className="font-bold mb-3 flex items-center gap-2">
-                <MessageSquare size={17} className="text-amber-400" /> Ulasan Pelanggan ({safeReviews.length})
-              </h3>
-              {safeReviews.length === 0 ? (
-                <p className="text-sm text-slate-400">Belum ada ulasan. Layani pelanggan untuk mulai membangun reputasi!</p>
-              ) : (
-                <div className="grid sm:grid-cols-2 gap-2.5">
-                  {safeReviews.slice(0, 8).map((rv) => (
-                    <div key={rv.id} className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs">{rv.customerName} ({rv.personalityLabel})</span>
-                        <span className="text-xs text-amber-400">{'★'.repeat(rv.rating)}{'☆'.repeat(5 - rv.rating)}</span>
-                      </div>
-                      <p className="text-[11px] text-slate-300">&ldquo;{rv.comment}&rdquo;</p>
-                      <p className="text-[10px] text-slate-500">{rv.serviceName} · {rv.timeLabel}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Transaction Ledger */}
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-              <h3 className="font-bold mb-3">Riwayat Kas Terbaru</h3>
-              {transactions.length === 0 ? (
-                <p className="text-sm text-slate-400">Belum ada transaksi tercatat. Layani pelanggan pertamamu!</p>
-              ) : (
-                <div className="space-y-2">
-                  {transactions.map((tx) => (
-                    <div
-                      key={tx.id}
-                      className="flex items-center justify-between py-2 border-b border-slate-800 last:border-0 text-sm"
-                    >
-                      <div>
-                        <p className="font-medium">{tx.description}</p>
-                        <p className="text-[11px] text-slate-400">{tx.timeLabel} · {tx.category}</p>
-                      </div>
-                      <span
-                        className={`font-bold ${
-                          tx.txType === 'income' ? 'text-emerald-400' : 'text-rose-400'
-                        }`}
-                      >
-                        {tx.txType === 'income' ? '+' : '-'}Rp{tx.amount.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        {activeTab === 'finance' && <FinanceTab reportRange={reportRange} setReportRange={setReportRange} />}
       </div>
 
       {isMinigameOpen && activeCustomer && (
