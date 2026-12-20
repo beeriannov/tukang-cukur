@@ -37,39 +37,78 @@ interface BarbershopSceneProps {
 // ============================================================
 // 1. PROCEDURAL PBR TEXTURES
 // ============================================================
-function useWoodTexture() {
-  return useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#b9936c';
-    ctx.fillRect(0, 0, 512, 512);
 
-    const plankH = 64;
-    for (let y = 0; y < 512; y += plankH) {
-      ctx.fillStyle = (y / plankH) % 2 === 0 ? '#a9825a' : '#bc9670';
-      ctx.fillRect(0, y, 512, plankH - 2);
-      ctx.strokeStyle = 'rgba(72, 44, 20, 0.18)';
-      ctx.lineWidth = 1.4;
-      for (let g = 0; g < 7; g++) {
-        ctx.beginPath();
-        const gy = y + 6 + g * 8;
-        ctx.moveTo(0, gy);
-        ctx.bezierCurveTo(170, gy + (g % 2 ? 4 : -4), 340, gy - (g % 2 ? 3 : -3), 512, gy);
-        ctx.stroke();
+function useSalonFloorTextures() {
+  return useMemo(() => {
+    const colorCanvas = document.createElement('canvas');
+    colorCanvas.width = 512;
+    colorCanvas.height = 512;
+    const colorCtx = colorCanvas.getContext('2d')!;
+    colorCtx.fillStyle = '#3d3027';
+    colorCtx.fillRect(0, 0, 512, 512);
+
+    const plankWidth = 128;
+    const plankHeight = 48;
+    for (let row = 0; row < 11; row += 1) {
+      const y = row * plankHeight;
+      const offset = row % 2 === 0 ? 0 : plankWidth / 2;
+      for (let x = -plankWidth; x < 512 + plankWidth; x += plankWidth) {
+        const tint = 48 + ((row * 17 + Math.round(x / plankWidth) * 11) % 20);
+        colorCtx.fillStyle = `rgb(${tint + 12}, ${tint}, ${tint - 5})`;
+        colorCtx.fillRect(x + offset + 1, y + 1, plankWidth - 2, plankHeight - 2);
+        colorCtx.strokeStyle = 'rgba(222, 184, 139, 0.12)';
+        colorCtx.lineWidth = 1;
+        for (let grain = 0; grain < 4; grain += 1) {
+          const gy = y + 8 + grain * 9;
+          colorCtx.beginPath();
+          colorCtx.moveTo(x + offset + 8, gy);
+          colorCtx.bezierCurveTo(x + offset + 42, gy - 3, x + offset + 88, gy + 3, x + offset + 118, gy - 1);
+          colorCtx.stroke();
+        }
       }
-      ctx.fillStyle = 'rgba(48, 28, 12, 0.4)';
-      ctx.fillRect(0, y + plankH - 2, 512, 2);
-      const offsetX = ((y / plankH) % 2) * 256;
-      ctx.fillRect((offsetX + 120) % 512, y, 2, plankH);
+      colorCtx.strokeStyle = 'rgba(12, 8, 6, 0.52)';
+      colorCtx.lineWidth = 2;
+      colorCtx.beginPath();
+      colorCtx.moveTo(0, y);
+      colorCtx.lineTo(512, y);
+      colorCtx.stroke();
     }
 
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(3.2, 2.6);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+    const bumpCanvas = document.createElement('canvas');
+    bumpCanvas.width = 512;
+    bumpCanvas.height = 512;
+    const bumpCtx = bumpCanvas.getContext('2d')!;
+    bumpCtx.fillStyle = '#777777';
+    bumpCtx.fillRect(0, 0, 512, 512);
+    bumpCtx.strokeStyle = '#3d3d3d';
+    bumpCtx.lineWidth = 4;
+    for (let row = 0; row <= 11; row += 1) {
+      bumpCtx.beginPath();
+      bumpCtx.moveTo(0, row * plankHeight);
+      bumpCtx.lineTo(512, row * plankHeight);
+      bumpCtx.stroke();
+    }
+    bumpCtx.strokeStyle = '#9a9a9a';
+    bumpCtx.lineWidth = 1;
+    for (let row = 0; row < 11; row += 1) {
+      const offset = row % 2 === 0 ? 0 : plankWidth / 2;
+      for (let x = -plankWidth; x < 512 + plankWidth; x += plankWidth) {
+        bumpCtx.beginPath();
+        bumpCtx.moveTo(x + offset, row * plankHeight);
+        bumpCtx.lineTo(x + offset, (row + 1) * plankHeight);
+        bumpCtx.stroke();
+      }
+    }
+
+    const color = new THREE.CanvasTexture(colorCanvas);
+    const bump = new THREE.CanvasTexture(bumpCanvas);
+    for (const texture of [color, bump]) {
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(2.2, 2.8);
+    }
+    color.colorSpace = THREE.SRGBColorSpace;
+    return { color, bump };
   }, []);
 }
 
@@ -1327,6 +1366,123 @@ function GroomingRack({ position }: { position: [number, number, number] }) {
   );
 }
 
+function SalonInteriorDetails({
+  chairCount,
+  isNight,
+  hasLedMirror,
+}: {
+  chairCount: number;
+  isNight: boolean;
+  hasLedMirror: boolean;
+}) {
+  return (
+    <group>
+      {/* Architectural framing gives the shop a finished, built-in interior. */}
+      <mesh position={[0, 3.82, -3.72]} castShadow>
+        <boxGeometry args={[9.7, 0.16, 0.22]} />
+        <meshStandardMaterial color="#17100d" roughness={0.48} metalness={0.08} />
+      </mesh>
+      {[-4.7, 4.7].map((x) => (
+        <mesh key={x} position={[x, 2.0, -3.72]} castShadow>
+          <boxGeometry args={[0.18, 3.65, 0.22]} />
+          <meshStandardMaterial color="#17100d" roughness={0.48} metalness={0.08} />
+        </mesh>
+      ))}
+      {[-3.25, -1.1, 1.1, 3.25].map((x) => (
+        <mesh key={x} position={[x, 3.64, -3.77]} castShadow>
+          <boxGeometry args={[1.82, 0.08, 0.1]} />
+          <meshStandardMaterial color="#a16207" emissive="#7c2d12" emissiveIntensity={isNight ? 0.4 : 0.08} roughness={0.28} metalness={0.42} />
+        </mesh>
+      ))}
+
+      {/* Warm woven runner separates the customer zone from the entrance. */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 1.04]} receiveShadow>
+        <planeGeometry args={[6.7, 1.25]} />
+        <meshStandardMaterial color="#241a18" roughness={0.94} />
+      </mesh>
+      {[-2.95, 2.95].map((x) => (
+        <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.029, 1.04]} receiveShadow>
+          <planeGeometry args={[0.045, 1.04]} />
+          <meshStandardMaterial color="#d97706" emissive="#92400e" emissiveIntensity={0.2} roughness={0.5} />
+        </mesh>
+      ))}
+
+      {/* Small station shelves with real scale cues: towels, bottles, brush and clipper. */}
+      {Array.from({ length: chairCount }).map((_, i) => {
+        const x = chairCount === 2 ? (i === 0 ? -1.45 : 1.45) : 0;
+        return (
+          <group key={i} position={[x, 1.14, -3.42]}>
+            <RoundedBox args={[1.68, 0.06, 0.28]} radius={0.018} castShadow>
+              <meshStandardMaterial color="#6b4226" roughness={0.36} metalness={0.12} />
+            </RoundedBox>
+            <RoundedBox args={[0.25, 0.055, 0.18]} radius={0.02} position={[-0.48, 0.07, 0.01]}>
+              <meshStandardMaterial color="#f4e8d0" roughness={0.88} />
+            </RoundedBox>
+            <mesh position={[-0.12, 0.12, 0.02]} castShadow>
+              <cylinderGeometry args={[0.045, 0.045, 0.2, 12]} />
+              <meshStandardMaterial color="#0ea5a4" roughness={0.24} metalness={0.18} />
+            </mesh>
+            <mesh position={[0.15, 0.12, 0.02]} castShadow>
+              <cylinderGeometry args={[0.055, 0.055, 0.18, 12]} />
+              <meshStandardMaterial color="#d97706" roughness={0.28} metalness={0.2} />
+            </mesh>
+            <group position={[0.48, 0.13, 0.02]} rotation={[0, 0, -0.18]}>
+              <RoundedBox args={[0.11, 0.18, 0.08]} radius={0.018} castShadow>
+                <meshStandardMaterial color="#111827" roughness={0.25} metalness={0.62} />
+              </RoundedBox>
+              <mesh position={[0, 0.105, 0]}>
+                <boxGeometry args={[0.12, 0.018, 0.085]} />
+                <meshStandardMaterial color="#cbd5e1" roughness={0.12} metalness={0.9} />
+              </mesh>
+            </group>
+          </group>
+        );
+      })}
+
+      {/* Framed Indonesian-inspired wall art and a simple clock. */}
+      <group position={[-3.62, 2.72, -3.68]}>
+        <RoundedBox args={[1.18, 0.86, 0.06]} radius={0.025} castShadow>
+          <meshStandardMaterial color="#7c2d12" roughness={0.38} metalness={0.12} />
+        </RoundedBox>
+        <mesh position={[0, 0, 0.036]}>
+          <planeGeometry args={[0.98, 0.66]} />
+          <meshStandardMaterial color="#d97706" roughness={0.74} />
+        </mesh>
+        <mesh position={[0, 0, 0.05]}>
+          <torusGeometry args={[0.22, 0.012, 8, 24]} />
+          <meshStandardMaterial color="#fef3c7" roughness={0.28} metalness={0.52} />
+        </mesh>
+      </group>
+      <group position={[3.48, 2.82, -3.66]}>
+        <mesh>
+          <cylinderGeometry args={[0.24, 0.24, 0.045, 24]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.32} />
+        </mesh>
+        <mesh position={[0, 0.03, 0.025]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.24, 0.018, 8, 24]} />
+          <meshStandardMaterial color="#b45309" metalness={0.7} roughness={0.24} />
+        </mesh>
+        <mesh position={[0, 0.03, 0.05]} rotation={[Math.PI / 2, 0, 0]}>
+          <boxGeometry args={[0.012, 0.15, 0.012]} />
+          <meshStandardMaterial color="#1e293b" roughness={0.42} />
+        </mesh>
+      </group>
+
+      {/* Ceiling slats and soft cove glow make the night variant feel intentional. */}
+      {[-3.4, 0, 3.4].map((x) => (
+        <mesh key={x} position={[x, 3.94, -0.2]} castShadow>
+          <boxGeometry args={[0.12, 0.12, 7.4]} />
+          <meshStandardMaterial color="#2b1b14" roughness={0.58} />
+        </mesh>
+      ))}
+      <mesh position={[0, 3.76, -3.62]}>
+        <boxGeometry args={[8.2, 0.025, 0.025]} />
+        <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={isNight ? 1.9 : hasLedMirror ? 0.75 : 0.2} />
+      </mesh>
+    </group>
+  );
+}
+
 function RainEffect({ active }: { active: boolean }) {
   const ref = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
@@ -1502,7 +1658,7 @@ function BarbershopSceneInner({
   weather = 'sunny',
   burstFeedback = '',
 }: BarbershopSceneProps) {
-  const woodTex = useWoodTexture();
+  const salonFloorTextures = useSalonFloorTextures();
   const wallTex = useWallSlatTexture();
   const hairTex = useHairStrandTexture();
   const signTex = useSignTexture();
@@ -1524,12 +1680,13 @@ function BarbershopSceneInner({
 
   useEffect(() => {
     return () => {
-      woodTex.dispose();
+      salonFloorTextures.color.dispose();
+      salonFloorTextures.bump.dispose();
       wallTex.dispose();
       hairTex.dispose();
       signTex.dispose();
     };
-  }, [woodTex, wallTex, hairTex, signTex]);
+  }, [salonFloorTextures, wallTex, hairTex, signTex]);
 
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const userDraggingRef = useRef(false);
@@ -1608,20 +1765,26 @@ function BarbershopSceneInner({
            </>
          )}
 
-        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[10, 8]} />
-          <meshStandardMaterial map={woodTex} roughness={0.58} metalness={0.04} />
-        </mesh>
+         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+           <planeGeometry args={[10, 8]} />
+           <meshStandardMaterial
+             map={salonFloorTextures.color}
+             bumpMap={salonFloorTextures.bump}
+             bumpScale={0.055}
+             roughness={0.48}
+             metalness={0.08}
+           />
+         </mesh>
 
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, -1.85]} receiveShadow>
-          <planeGeometry args={[6.4, 2.7]} />
-          <meshStandardMaterial color="#1f2937" roughness={0.94} />
-        </mesh>
+         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, -1.85]} receiveShadow>
+           <planeGeometry args={[6.4, 2.7]} />
+           <meshStandardMaterial color="#24252b" roughness={0.78} metalness={0.04} />
+         </mesh>
 
-        <mesh position={[0, 2, -4]} receiveShadow>
-          <boxGeometry args={[10, 4, 0.25]} />
-          <meshStandardMaterial map={wallTex} roughness={0.76} />
-        </mesh>
+         <mesh position={[0, 2, -4]} receiveShadow>
+           <boxGeometry args={[10, 4, 0.25]} />
+           <meshStandardMaterial map={wallTex} bumpMap={wallTex} bumpScale={0.028} roughness={0.64} />
+         </mesh>
         <mesh position={[0, 0.14, -3.86]}>
           <boxGeometry args={[10, 0.28, 0.08]} />
           <meshStandardMaterial color="#1c1917" />
@@ -1631,10 +1794,12 @@ function BarbershopSceneInner({
           <meshStandardMaterial color="#2c3545" roughness={0.82} />
         </mesh>
 
-        <mesh position={[0, 3.42, -3.83]}>
+         <mesh position={[0, 3.42, -3.83]}>
           <planeGeometry args={[3.4, 0.82]} />
           <meshStandardMaterial map={signTex} emissive="#f59e0b" emissiveIntensity={0.25} />
-        </mesh>
+         </mesh>
+
+         <SalonInteriorDetails chairCount={chairCount} isNight={timeOfDay === 'night' || timeOfDay === 'evening'} hasLedMirror={hasLedMirror} />
 
         <PropSlot propKey="pendant-lamp" position={[-1.45, 3.45, -1.8]} fallback={<PendantLamp position={[-1.45, 3.45, -1.8]} isOn={isLampOn} />} />
         <PropSlot propKey="pendant-lamp" position={[1.45, 3.45, -1.8]} fallback={<PendantLamp position={[1.45, 3.45, -1.8]} isOn={isLampOn} />} />
